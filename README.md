@@ -5,7 +5,7 @@ Claude, ChatGPT, Gemini, 로컬 LLM에 맡긴 대화를 한 화면에서 봅니�
 ![AI 사무소 화면](docs/screen.png)
 
 - **새로 배울 것이 없습니다.** 늘 쓰던 목록처럼 생겼고, 누르면 그 대화가 열립니다.
-- **대화 내용은 읽지 않습니다.** 제목, 주소, 진행 상태만 봅니다.
+- **대화 내용은 읽지 않습니다.** 제목, 주소, 진행 상태와 남은 사용량만 봅니다.
 - **목록은 내 서버에 있습니다.** 각자 자기 Cloudflare 계정에 만들어 쓰며, 개발자는 아무것도 받지 않습니다.
 
 AI Samuso ("AI office") shows which of your Claude, ChatGPT, Gemini and local LLM chats are still working and notifies you when they finish. You host it on your own free Cloudflare account. The interface is in Korean.
