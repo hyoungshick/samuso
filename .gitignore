@@ -1,0 +1,10 @@
+node_modules/
+server/ext.gen.js
+.wrangler/
+.dev.vars
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+# 앱 서명 키
+*.p12

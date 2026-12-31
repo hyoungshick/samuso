@@ -1,0 +1,3 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 시험용 앱에서만 이 PC의 시험 서버(http://127.0.0.1)를 열 수 있다 -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"><application android:usesCleartextTraffic="true"><receiver android:name=".TryPush" android:exported="true" /></application></manifest>

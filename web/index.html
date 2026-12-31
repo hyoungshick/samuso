@@ -1,0 +1,789 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark light">
+<title>AI 사무소</title>
+<link rel="icon" href="/icon32.png" type="image/png" sizes="32x32">
+<link rel="icon" href="/icon.svg" type="image/svg+xml" sizes="any">
+<link rel="apple-touch-icon" href="/icon192.png">
+<link rel="manifest" href="/app.webmanifest">
+<style>
+  /* 다크를 기준으로 정하고 라이트는 그에 맞춘다. --on: 강조색 단추 위의 글자, --tint: 새 결과와 일하는 중 바탕의 진하기, --lift: 태그 색을 밝히는 정도 */
+  :root {
+    --bg: #1a1a1d; --side: #222226; --line: #37373e; --ink: #ececf0; --mute: #a4a4ae;
+    --hover: #2d2d33; --accent: #7aa8ff; --on: #0d1526; --run: #f3b15c; --err: #ff8a82; --badge: #3a3a42; --tint: 15%; --lift: 66%;
+  }
+  @media (prefers-color-scheme: light) {
+    :root { --bg: #ffffff; --side: #f7f7f8; --line: #e7e7ea; --ink: #1d1d1f; --mute: #6e6e76;
+            --hover: #efeff2; --accent: #2563eb; --on: #ffffff; --run: #b45309; --err: #c62828; --badge: #e4e4e9; --tint: 9%; --lift: 100%; }
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body { margin: 0; font: 14px/1.5 "Pretendard", "Noto Sans KR", "Malgun Gothic", system-ui, sans-serif;
+         color: var(--ink); background: var(--bg); }
+  button, select, input, textarea { font: inherit; color: inherit; }
+  button { cursor: pointer; border: 1px solid var(--line); background: var(--bg); border-radius: 6px; padding: 5px 12px; }
+  button:hover { background: var(--hover); }
+  button:disabled { opacity: .5; cursor: default; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: var(--on); font-weight: 600; }
+  button.primary:hover { filter: brightness(1.08); background: var(--accent); }
+  button.text { border: 0; background: none; color: var(--mute); padding: 3px 7px; }
+  button.text.now { color: var(--ink); font-weight: 600; }
+  button.text:hover { color: var(--ink); background: var(--hover); }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+  .app { display: grid; grid-template: minmax(0, 1fr) / 232px 1fr; height: 100%; }
+  aside { background: var(--side); border-right: 1px solid var(--line); padding: 14px 10px; overflow-y: auto; display: flex; flex-direction: column; }
+  aside > * { flex: none; }
+  aside .group { display: flex; align-items: center; justify-content: space-between; padding: 14px 8px 4px; color: var(--mute); font-size: 12px; border-radius: 6px; }
+  aside .group button { border: 0; background: none; color: var(--mute); font-size: 18px; line-height: 1; padding: 2px 6px; }
+  aside .group button:hover { color: var(--ink); background: var(--hover); }
+  aside .end { position: sticky; bottom: -14px; margin: auto -10px -14px; padding: 10px 10px 14px; background: var(--side); }
+  .brand img { width: 24px; height: 24px; }
+  .brand { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 15px; padding: 2px 8px 12px; }
+  .nav { display: flex; align-items: center; gap: 8px; width: 100%; padding: 6px 8px; border: 0; border-radius: 6px;
+         background: none; text-align: left; }
+  .nav.on { background: var(--hover); font-weight: 600; }
+  .nav .name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .nav .n { color: var(--mute); font-size: 12px; font-weight: 400; }
+  .nav .n.new { color: var(--accent); font-weight: 700; }
+
+  main { display: flex; flex-direction: column; min-width: 0; height: 100%; }
+  .bar { display: flex; align-items: center; gap: 8px; padding: 10px 16px; border-bottom: 1px solid var(--line); }
+  .bar input { flex: 1; min-width: 0; max-width: 420px; border: 1px solid var(--line); border-radius: 6px; padding: 6px 10px; background: var(--bg); }
+  #menuBtn { display: none; }
+  #warn:not([hidden]) { display: flex; align-items: center; gap: 12px; }
+  #warn span { flex: 1; }
+  #warn button { flex: none; }
+  #warn { margin: 12px 16px 0; padding: 9px 12px; border: 1px solid var(--run); border-radius: 6px; font-size: 13px; }
+  #tags { display: flex; flex-wrap: wrap; gap: 6px; padding: 12px 16px 0; }
+  #tags button { border-radius: 99px; padding: 3px 12px; font-size: 13px; }
+  #tags button.on { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+  .tag { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: var(--mute); }
+  .tag::before, #tags .t::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: color-mix(in srgb, var(--c) var(--lift), #fff); display: inline-block; }
+  #tags .t::before { margin-right: 6px; }
+  #pickFrom { display: flex; flex-wrap: wrap; gap: 6px; }
+  #pickFrom > * { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--line); border-radius: 99px; padding: 3px 12px; font-size: 13px; color: inherit; text-decoration: none; }
+  #pickFrom .ico, #pickFrom .ico img { width: 16px; height: 16px; }
+  #pickFrom .on { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+  #pickFrom a { color: var(--mute); border-style: dashed; }
+  .tagpick { display: flex; flex-wrap: wrap; gap: 8px; }
+  .dlg .tagpick label { flex: none; min-width: 0; flex-direction: row; align-items: center; gap: 6px; color: var(--ink); border: 1px solid var(--line); border-radius: 99px; padding: 4px 12px; cursor: pointer; }
+  .head { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 10px; padding: 14px 16px 8px; }
+  .head h1 { font-size: 17px; margin: 0; }
+  .head .sub { color: var(--mute); font-size: 13px; }
+  #list { flex: 1; overflow-y: auto; }
+
+  /* 프로젝트는 상자, 대화는 그 안에 들여 쓴 줄 */
+  .grp { margin: 0 16px 12px; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+  .sec { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; padding: 10px 14px; background: var(--side); cursor: pointer; }
+  .sec:hover { background: var(--hover); }
+  .sec button { border: 0; background: none; padding: 0; text-align: left; }
+  .sec .fold { display: inline-flex; align-items: center; gap: 9px; font-weight: 700; font-size: 15.5px; }
+  .fold::before { content: ""; width: 7px; height: 7px; margin: 0 2px; border: solid var(--mute); border-width: 0 2px 2px 0; transform: translateY(-2px) rotate(45deg); transition: transform .12s; }
+  .fold[aria-expanded=false]::before { transform: rotate(-45deg); }
+  .sec .sub { color: var(--mute); font-size: 12.5px; }
+  .sec .sub b { color: var(--accent); }
+  .sec .sub .run { color: var(--run); font-weight: 600; }
+  .acts { display: flex; flex-wrap: wrap; gap: 2px 12px; margin-left: auto; opacity: 0; }
+  .sec:hover .acts, .acts:focus-within { opacity: 1; }
+  .sec button.act { font-size: 12.5px; color: var(--mute); }
+  .sec button.act:hover { color: var(--ink); text-decoration: underline; }
+  .sec button.more { display: none; }
+  .kids { margin-left: 22px; border-left: 2px solid var(--line); }
+  .none { color: var(--mute); font-size: 13px; padding: 9px 14px; }
+  .row { display: flex; gap: 10px; align-items: flex-start; padding: 7px 16px; border-top: 1px solid var(--line); }
+  .kids .row { padding: 7px 14px; }
+  .kids .row:first-child { border-top: 0; }
+  .row:hover { background: var(--hover); }
+  .row .ico { width: 18px; height: 18px; margin-top: 2px; }
+  .ico { width: 22px; height: 22px; border-radius: 5px; flex: none; margin-top: 1px; object-fit: contain; }
+  .ico.letter { display: inline-flex; align-items: center; justify-content: center; background: var(--badge);
+                font-size: 12px; font-weight: 700; color: var(--mute); }
+  .nav .ico { width: 16px; height: 16px; border-radius: 4px; margin: 0; font-size: 10px; }
+  .body { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 12px; }
+  .body .ask { flex-basis: auto; }
+  .title { color: inherit; text-decoration: none; cursor: pointer; overflow-wrap: anywhere; }
+  .title:hover { text-decoration: underline; }
+  /* 볼 것(새 결과)과 움직이는 것(일하는 중)에만 색을 주고, 다 본 것은 한 단계 가라앉힌다 */
+  .row.unread { --hue: var(--accent); } .row.busy { --hue: var(--run); }
+  .row.unread, .row.busy { box-shadow: inset 3px 0 0 var(--hue); background: color-mix(in srgb, var(--hue) var(--tint), transparent); }
+  .row.unread:hover, .row.busy:hover { background: color-mix(in srgb, var(--hue) calc(var(--tint) + 8%), transparent); }
+  .row.unread .title, .row.busy .title { font-weight: 700; }
+  .row.rest .title { color: color-mix(in srgb, var(--ink) 76%, var(--bg)); } .row.rest:hover .title { color: var(--ink); }
+  .row.busy .title::before { animation: beat 1.6s ease-in-out infinite; } @keyframes beat { 50% { opacity: .25; } }
+  @media (prefers-reduced-motion: reduce) { .row.busy .title::before { animation: none; } }
+  .row.unread .title::before, .row.busy .title::before { content: ""; display: inline-block; width: 7px; height: 7px; border-radius: 50%;
+                               background: var(--hue); margin-right: 7px; vertical-align: middle; }
+  .info { color: var(--mute); font-size: 12.5px; }
+  .info .run { color: var(--run); font-weight: 600; } .info .new { color: var(--accent); font-weight: 600; } .info .err { color: var(--err); }
+  .ask { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 6px; font-size: 13px;
+         border: 1px solid var(--line); border-radius: 6px; padding: 3px 4px 3px 10px; }
+  .ask button { padding: 1px 9px; }
+  .line { display: flex; flex-wrap: wrap; align-items: center; gap: 0 10px; }
+  .tools { display: inline-flex; align-items: center; gap: 2px; opacity: 0; font-size: 12.5px; }
+  .row:hover .tools, .row:focus-within .tools { opacity: 1; }
+  .tools button.text { padding: 0 6px; }
+  .tools select { border: 0; border-radius: 6px; padding: 0 2px; background: transparent; color: var(--mute); max-width: 170px; font-size: 12.5px; cursor: pointer; } .tools option { background: var(--side); color: var(--ink); }
+  .row[draggable=true] { cursor: grab; }
+  .above { box-shadow: inset 0 2px 0 var(--accent) !important; }
+  .below { box-shadow: inset 0 -2px 0 var(--accent) !important; }
+  .grp.dragging, .nav.dragging { opacity: .4; }
+  .row.dragging { opacity: .4; }
+  .drop { outline: 2px dashed var(--accent); outline-offset: -2px; border-radius: 6px; background: var(--hover); }
+  @media (hover: none) { .tools { opacity: 1; } }
+  .empty { color: var(--mute); text-align: center; padding: 70px 20px; }
+  .empty b { display: block; color: var(--ink); font-size: 15px; margin-bottom: 6px; }
+  .err { color: var(--err); }
+  [hidden] { display: none !important; }
+
+  dialog { border: 1px solid var(--line); border-radius: 10px; padding: 0; width: min(640px, 94vw); color: var(--ink); background: var(--bg); }
+  dialog::backdrop { background: rgba(0, 0, 0, .35); }
+  .dlg { padding: 18px 20px; display: flex; flex-direction: column; gap: 12px; max-height: 86vh; }
+  .dlg h2 { margin: 0; font-size: 16px; }
+  .dlg label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--mute); flex: 1; min-width: 150px; }
+  .dlg .fields { display: flex; gap: 10px; flex-wrap: wrap; }
+  .dlg select, .dlg input, .dlg textarea { border: 1px solid var(--line); border-radius: 6px; padding: 7px 9px; background: var(--bg); color: var(--ink); }
+  .dlg textarea { width: 100%; min-height: 120px; resize: vertical; }
+  .dlg .foot { display: flex; justify-content: flex-end; align-items: center; gap: 8px; }
+  .dlg .foot .msg { flex: 1; font-size: 13px; }
+  #pickList { overflow-y: auto; min-height: 120px; max-height: 44vh; border: 1px solid var(--line); border-radius: 6px; }
+  #pickList label { flex-direction: row; align-items: center; gap: 10px; padding: 8px 12px; font-size: 14px; color: var(--ink); cursor: pointer; }
+  #netBody label.tick { flex: none; flex-direction: row; align-items: center; gap: 10px; padding: 5px 0; font-size: 14px; color: var(--ink); cursor: pointer; }
+  #pickList label:hover { background: var(--hover); }
+  #pickList .ico { width: 18px; height: 18px; margin: 0; }
+  #pickList .at { flex: none; font-size: 12px; color: var(--mute); }
+  #pickList .name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  .dlg a { color: var(--accent); }
+  #netBody { overflow-y: auto; display: flex; flex-direction: column; gap: 14px; }
+  #netBody { gap: 0 !important; }
+  #netBody .set { border-top: 1px solid var(--line); }
+  #netBody .set > .top { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 48px; padding: 0; border: 0; background: none; text-align: left; }
+  #netBody .set > .top .name { flex: 1; font-weight: 600; }
+  #netBody .set > button.top::after { content: ""; width: 7px; height: 7px; border: solid var(--mute); border-width: 0 2px 2px 0; transform: rotate(45deg); margin: 0 4px 4px 0; }
+  #netBody .set > button.top[aria-expanded="true"]::after { transform: rotate(-135deg); margin: 4px 4px 0 0; }
+  #netBody .in { padding: 2px 0 14px; }
+  #ver { color: var(--mute); font-size: 12.5px; }
+  #netBody h3 { margin: 14px 0 6px; font-size: 13.5px; } #netBody h3:first-child { margin-top: 0; }
+  #netBody p, #netBody ol { margin: 0 0 8px; font-size: 13.5px; }
+  #netBody ol { padding-left: 20px; }
+  #netBody .pair { display: flex; flex-wrap: wrap; gap: 14px 18px; align-items: center; }
+  #netBody .pair img { width: 168px; height: 168px; border-radius: 6px; }
+  #netBody .big { font: 700 26px/1.3 ui-monospace, Consolas, monospace; letter-spacing: .12em; }
+  #netBody .addr { font: 600 15px/1.4 ui-monospace, Consolas, monospace; overflow-wrap: anywhere; user-select: all; }
+  #netBody .dev { display: flex; align-items: center; gap: 12px; padding: 8px 0; border-top: 1px solid var(--line); font-size: 13.5px; }
+  #netBody .dev .name { flex: 1; min-width: 0; overflow-wrap: anywhere; } #netBody .dev:first-child { border-top: 0; }
+  #netBody .acts2 { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  #netBody .mini { width: 18px; height: 18px; vertical-align: -4px; }
+  #netBody a.btn { display: inline-block; border: 1px solid var(--line); border-radius: 6px; padding: 5px 12px; color: var(--ink); text-decoration: none; }
+
+  @media (max-width: 760px) {
+    .app { grid-template: minmax(0, 1fr) / 1fr; }
+    aside { position: fixed; inset: 0 auto 0 0; width: min(280px, 82vw); z-index: 10; transform: translateX(-102%);
+            transition: transform .15s; }
+    body.menu aside { transform: none; box-shadow: 0 0 30px rgba(0, 0, 0, .25); }
+    #menuBtn { display: block; }
+    .tools { margin: 2px 0 0 -6px; }
+    .bar { padding: 8px 10px; } .bar input { min-width: 0; }
+    .grp { margin: 0 10px 10px; }
+    .sec { position: relative; padding-right: 46px; }
+    .sec button.more { display: block; position: absolute; right: 4px; top: 4px; padding: 6px 10px; font-size: 20px; line-height: 1; }
+    .sec button.more:hover { text-decoration: none; }
+    .acts { display: none; opacity: 1; flex-basis: 100%; margin: 4px 0 2px; gap: 6px; }
+    .sec.open .acts { display: flex; }
+    .sec button.act:not(.more) { border: 1px solid var(--line); border-radius: 99px; padding: 5px 12px; }
+    .kids { margin-left: 12px; } .row { padding: 10px 12px; } .kids .row { padding: 10px 12px; }
+    #tags { flex-wrap: nowrap; overflow-x: auto; } #tags button { flex: none; }
+    button { padding: 7px 12px; }
+  }
+  @media (prefers-reduced-motion: reduce) { aside { transition: none; } }
+</style>
+</head>
+<body>
+<div class="app">
+  <aside id="side"></aside>
+  <main>
+    <div class="bar">
+      <button id="menuBtn">메뉴</button>
+      <input id="search" type="search" placeholder="제목으로 찾기" aria-label="제목으로 찾기">
+      <button id="bell" class="primary" hidden>알림 켜기</button>
+    </div>
+    <div id="warn" hidden></div>
+    <div id="tags" hidden></div>
+    <div class="head"><h1 id="heading"></h1><span class="sub" id="sub"></span><span id="projTools"></span></div>
+    <div id="list"></div>
+  </main>
+</div>
+
+<dialog id="runDlg"><form class="dlg" id="runForm">
+  <h2>새 작업</h2>
+  <div class="fields">
+    <label>어디에 시킬까요?<select id="runProvider"></select></label>
+    <label>프로젝트<select id="runProject"></select></label>
+  </div>
+  <textarea id="runPrompt" placeholder="시킬 일을 적어 주세요" aria-label="시킬 일" required></textarea>
+  <div class="info" id="runHint"></div>
+  <div class="foot"><span class="msg err" id="runErr"></span>
+    <button type="button" id="runCancel">취소</button><button class="primary" type="submit">시키기</button></div>
+</form></dialog>
+
+<dialog id="pickDlg"><form class="dlg" id="pickForm">
+  <h2>대화 넣기</h2>
+  <div class="fields"><input id="pickSearch" type="search" placeholder="제목으로 찾기" aria-label="제목으로 찾기" style="flex:1"></div>
+  <div id="pickFrom"></div>
+  <div id="pickList"></div>
+  <div class="info">찾는 대화가 없으면 그 서비스의 대화 목록을 아래로 내려 보세요. 화면에 나온 대화가 여기에 더해집니다.
+    <a href="https://claude.ai/recents" target="_blank" rel="noopener">Claude 전체 목록 열기</a></div>
+  <div class="fields"><label>넣을 프로젝트<select id="pickProject"></select></label></div>
+  <div class="foot"><span class="msg err" id="pickErr"></span>
+    <button type="button" id="pickCancel">닫기</button><button class="primary" type="submit" id="pickOk">넣기</button></div>
+</form></dialog>
+
+<dialog id="tagDlg"><form class="dlg" id="tagForm">
+  <h2 id="tagTitle"></h2>
+  <div class="tagpick" id="tagPick"></div>
+  <label>새 태그 (여러 개면 쉼표로 구분)<input id="tagNew" placeholder="예: 회사, 개인" autocomplete="off"></label>
+  <div class="foot"><button type="button" id="tagCancel">취소</button><button class="primary" type="submit">저장</button></div>
+</form></dialog>
+
+<dialog id="netDlg"><div class="dlg">
+  <h2>설정</h2>
+  <div id="netBody"></div>
+  <div class="foot"><span id="ver"></span><span class="msg err" id="netErr"></span><button type="button" id="netClose">닫기</button></div>
+</div></dialog>
+
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+let S = { projects: [], sessions: [], labels: {}, icons: {} };
+let view = { type: "home" };   // home: 진행 중인 대화 전체, project: 한 프로젝트, none: 프로젝트 없음, ended: 끝낸 대화
+let tagFilter = "";             // 고른 태그. 비어 있으면 전체
+try { tagFilter = localStorage.getItem("sd-tag") || ""; } catch (e) { /* 무시 */ }
+let picked = {};                // 직접 펼치거나 숨긴 묶음: 열쇠 -> { shut, mood }
+try { picked = JSON.parse(localStorage.getItem("sd-fold") || "{}") || {}; } catch (e) { /* 저장소를 못 쓰면 기억하지 않는다 */ }
+
+// 제목 등 바깥에서 온 문자열은 모두 textContent 로만 넣는다. 자식 목록은 몇 겹으로 묶여 있어도 풀어서 넣는다.
+function h(tag, attrs, ...kids) {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (k === "class") el.className = v;
+    else if (k.startsWith("on")) el.addEventListener(k.slice(2), v);
+    else if (v !== false && v != null) el.setAttribute(k, v === true ? "" : v);
+  }
+  for (const kid of kids.flat(Infinity)) if (kid != null && kid !== false && kid !== "") el.append(kid);
+  return el;
+}
+function fill(el, ...kids) {
+  el.replaceChildren(...kids.flat(Infinity).filter((k) => k != null && k !== false && k !== ""));
+}
+
+async function api(path, method = "GET", body) {
+  const r = await fetch(path, { method, headers: body ? { "Content-Type": "application/json" } : {},
+                                body: body ? JSON.stringify(body) : undefined, signal: AbortSignal.timeout(20000) })
+    .catch(() => { throw new Error("사무소에 연결하지 못했습니다. 인터넷 연결을 확인하고 다시 해 주세요."); });
+  const j = await r.json().catch(() => ({}));
+  if (r.status === 401) location.replace("/start"); // 연결되지 않은 기기
+  if (!r.ok) throw new Error(j.error || ("HTTP " + r.status));
+  return j;
+}
+const say = (e) => alert(e.message);
+
+function label(provider) {
+  return S.labels[provider] || provider;
+}
+// 서비스 아이콘은 그 서비스가 제공하는 것을 그대로 불러온다. 불러오지 못하면 첫 글자로 대신한다.
+function icon(provider) {
+  const letter = () => h("span", { class: "ico letter", "aria-hidden": "true" }, label(provider).slice(0, 1).toUpperCase());
+  const url = S.icons[provider];
+  if (!url) return letter();
+  const img = h("img", { class: "ico", draggable: "false", src: url, alt: "", referrerpolicy: "no-referrer", loading: "lazy" });
+  img.addEventListener("error", () => img.replaceWith(letter()));
+  return img;
+}
+
+function ago(t) {
+  const s = Math.max(0, Date.now() / 1000 - (t || 0));
+  if (s < 60) return "방금";
+  if (s < 3600) return Math.floor(s / 60) + "분 전";
+  if (s < 86400) return Math.floor(s / 3600) + "시간 전";
+  return Math.floor(s / 86400) + "일 전";
+}
+function span(sec) {
+  sec = Math.max(0, Math.round(sec));
+  return sec < 60 ? sec + "초" : sec < 3600 ? Math.floor(sec / 60) + "분" : Math.floor(sec / 3600) + "시간 " + Math.floor(sec % 3600 / 60) + "분";
+}
+
+let loaded = false, asked = 0, shownAsk = 0;
+async function load() {
+  const my = ++asked, got = await api("/api/state");
+  if (my < shownAsk) return; // 먼저 물은 답이 늦게 와서 새 목록을 옛것으로 되돌리지 않게
+  shownAsk = my;
+  const before = S;
+  S = got;
+  for (const k of Object.keys(picked)) if (picked[k].mood !== mood(k)) delete picked[k]; // 상태가 바뀌었으면 잊는다
+  remember([]);
+  if (loaded) showArrivals(before);
+  loaded = true;
+  sortProjects();
+  whenIdle(render);
+}
+
+const active = () => S.sessions.filter((s) => !s.archived);
+const byRecent = (a, b) => (b.state === "running") - (a.state === "running") || b.updated_at - a.updated_at;
+// 프로젝트 안의 순서: 끌어서 정한 순서를 따르고, 아직 정하지 않은 새 대화는 맨 위에 둔다
+const byOrder = (a, b) => (a.pos != null) - (b.pos != null) || (a.pos != null ? a.pos - b.pos : byRecent(a, b));
+const allTags = () => [...new Set(S.projects.flatMap((p) => p.tags))].sort((a, b) => a.localeCompare(b));
+const TAG_COLORS = ["#2563eb", "#d97706", "#16a34a", "#db2777", "#7c3aed", "#0891b2", "#dc2626", "#65a30d"];
+function tagColor(tag) { // 만든 차례와 상관없이 같은 태그는 늘 같은 색
+  let n = 7;
+  for (const ch of tag.toLowerCase()) n = (n * 31 + ch.codePointAt(0)) % 9973;
+  return "--c:" + TAG_COLORS[n % TAG_COLORS.length];
+}
+function setTag(tag) {
+  tagFilter = tag;
+  try { localStorage.setItem("sd-tag", tag); } catch (e) { /* 무시 */ }
+  go({ type: "home" });
+}
+const shownProjects = () => S.projects.filter((p) => !tagFilter || p.tags.includes(tagFilter));
+// 프로젝트 순서: 최근 순이면 대화가 가장 최근에 시작하거나 끝난 프로젝트가 위로 온다.
+// 끌어서 옮기면 직접 정한 순서로 바뀐다. 이때 순서를 정하기 전에 생긴 프로젝트는 맨 위에 둔다.
+let manual = false;
+try { manual = localStorage.getItem("sd-order") === "manual"; } catch (e) { /* 무시 */ }
+function setOrder(on) {
+  manual = on;
+  try { localStorage.setItem("sd-order", on ? "manual" : "recent"); } catch (e) { /* 무시 */ }
+  sortProjects();
+}
+function sortProjects() {
+  const last = (p) => Math.max(p.created_at || 0, ...active().filter((s) => s.project_id === p.id).map((s) => s.updated_at));
+  S.projects.sort((a, b) => !manual ? last(b) - last(a) : (a.pos != null) - (b.pos != null) || (a.pos != null ? a.pos - b.pos : last(b) - last(a)));
+}
+const groupOf = (projectId) => active().filter((s) => (s.project_id || null) === (projectId || null)).sort(byOrder);
+function go(v) { view = v; document.body.classList.remove("menu"); render(); }
+// 묶음 접기. 일하는 중이거나, 새 결과가 있거나, 프로젝트를 물어보는 대화가 있을 때만 저절로 펼친다.
+// 직접 누른 것은 그 묶음의 상태(mood)가 바뀔 때까지만 지킨다. 그래서 숨겨 둔 프로젝트도 새 결과가 오면 펼쳐진다.
+const keyOf = (id) => (id ? "p" + id : "none");
+const foldKeys = () => [...shownProjects().map((p) => keyOf(p.id)), "none"];
+function mood(key) {
+  const list = active().filter((s) => keyOf(s.project_id) === key);
+  return list.some((s) => s.unread) ? "new" : list.some((s) => s.state === "running") ? "run"
+    : key === "none" && list.some((s) => s.sug_project_id || s.sug_new_name) ? "ask" : "idle";
+}
+function isShut(key) {
+  return picked[key] ? picked[key].shut : mood(key) === "idle";
+}
+function setShut(keys, shut) {
+  remember(keys, shut);
+  render();
+}
+function remember(keys, shut) {
+  for (const k of keys) picked[k] = { shut, mood: mood(k) };
+  try { localStorage.setItem("sd-fold", JSON.stringify(picked)); } catch (e) { /* 무시 */ }
+}
+// 방금 만든 프로젝트와 방금 대화를 넣거나 옮긴 프로젝트는 펼쳐서 들어간 것이 보이게 한다.
+function showArrivals(before) {
+  const was = new Map(before.sessions.map((s) => [s.id, s.archived ? null : keyOf(s.project_id)]));
+  const had = new Set(before.projects.map((p) => p.id));
+  const keys = new Set(S.projects.filter((p) => !had.has(p.id)).map((p) => keyOf(p.id)));
+  for (const s of active()) if (was.get(s.id) !== keyOf(s.project_id)) keys.add(keyOf(s.project_id));
+  if (keys.size) remember(keys, false);
+}
+
+// 한 프로젝트 묶음: 이름 줄과 그 아래의 대화들
+function section(key, name, list, proj) {
+  const running = list.filter((s) => s.state === "running").length, fresh = list.filter((s) => s.unread).length;
+  const shut = isShut(key) && !$("search").value.trim(); // 찾는 중에는 접어 둔 것도 펼쳐 보인다
+  // 이름 줄은 어디를 눌러도 접고 펼친다. 단추만 제 할 일을 한다.
+  const head = h("div", { class: "sec", onclick: (e) => e.target.closest(".act") || setShut([key], !isShut(key)) },
+      h("button", { class: "fold", "aria-expanded": String(!shut), title: shut ? "대화 보이기" : "대화 숨기기" }, name),
+      proj && proj.tags.map((t) => h("span", { class: "tag", style: tagColor(t) }, t)),
+      h("span", { class: "sub" }, "대화 " + list.length + "개", running ? [" · ", h("span", { class: "run" }, "일하는 중 " + running)] : "", fresh ? [" · ", h("b", {}, "새 결과 " + fresh)] : ""),
+      proj && h("button", { class: "act more", "aria-label": name + " 메뉴", onclick: (e) => e.currentTarget.parentElement.classList.toggle("open") }, "⋯"),
+      proj && h("span", { class: "acts" }, h("button", { class: "act", onclick: () => openRun(proj.id) }, "새 작업"),
+        h("button", { class: "act", onclick: () => openPick(proj.id) }, "대화 넣기"),
+        h("button", { class: "act", onclick: () => openTags(proj) }, "태그"),
+        h("button", { class: "act", onclick: () => renameProject(proj) }, "이름 바꾸기"),
+        h("button", { class: "act", onclick: () => removeProject(proj) }, "삭제")));
+  const box = dropZone(h("div", { class: "grp" }, head,
+    !shut && h("div", { class: "kids" }, list.length ? list.map(row) : h("div", { class: "none" }, "대화를 여기로 끌어다 놓거나 \u201C대화 넣기\u201D 를 누르세요."))), moveTo(proj ? proj.id : null));
+  return proj ? orderable(box, head, proj.id) : box;
+}
+
+// 화면 다시 그리기와 누르기가 부딪히지 않게 하는 곳.
+// 누르는 중, 끄는 중, 선택 상자를 펼친 중에 다시 그리면 누르던 단추가 새것으로 바뀌어 클릭이 사라진다.
+// 그래서 저절로 다시 그리는 일은 모두 whenIdle 을 거쳐 손을 뗀 뒤에 한다.
+const press = { on: false, target: null, x: 0, y: 0 };
+addEventListener("pointerdown", (e) => Object.assign(press, { on: true, target: e.target, x: e.clientX, y: e.clientY }), true);
+for (const t of ["pointerup", "pointercancel", "blur"]) addEventListener(t, (e) => { if (t !== "blur" || e.target === window) press.on = false; }, true);
+addEventListener("pointermove", (e) => { if (!e.buttons) press.on = false; }, true); // 창 밖에서 손을 뗀 경우
+const selectOpen = () => { try { return !!document.querySelector("select:open"); } catch (e) { return !!document.querySelector("#list select:focus"); } };
+const held = () => press.on || dragId || dragProj || selectOpen();
+const waiting = new Set();
+function whenIdle(draw) {
+  if (!held()) { waiting.delete(draw); return draw(); }
+  if (!waiting.size) {
+    const timer = setInterval(() => {
+      if (held()) return;
+      clearInterval(timer);
+      const all = [...waiting]; waiting.clear();
+      all.forEach((f) => f());
+    }, 100);
+  }
+  waiting.add(draw);
+}
+// 끌기를 시작해도 되는지. 단추와 선택 상자는 누르는 것이므로 그 위에서는 끌리지 않는다.
+function canDrag(e) {
+  if (!(press.target instanceof Element) || !press.target.closest(".act, .tools, .ask")) return true;
+  e.preventDefault();
+  e.stopPropagation();
+  return false;
+}
+// 누르다 손이 조금 떨려 끌기로 잡힌 것은 누른 것으로 처리한다.
+function endDrag(e) {
+  const t = press.target instanceof Element ? press.target.closest("a, button") || press.target : null;
+  press.on = false; dragId = dragProj = null;
+  if (t && typeof t.click === "function" && Math.hypot(e.clientX - press.x, e.clientY - press.y) < 10) t.click();
+  render();
+}
+function render() {
+  Devices.bell();
+  const old = Devices.outdated(), off = Devices.lost();
+  $("warn").hidden = !old && !off && S.watchers !== 0;
+  // 방법은 설정의 Chrome 확장 한 곳에만 적고, 여기서는 그 자리를 바로 연다
+  fill($("warn"), h("span", {}, old ? "이 PC의 Chrome 확장이 예전 버전입니다. 이미 고친 문제(새 탭이 열리는 것 등)가 계속 나타날 수 있습니다."
+    : Devices.phone ? "일하는 중인지, 끝났는지 알려면 PC의 Chrome에서 사무소를 열고 확장을 연결해 주세요."
+    : "이 PC의 Chrome 확장이 연결되어 있지 않습니다. 연결해야 이 PC에서 시킨 일의 상태를 바로 알 수 있습니다."),
+    !Devices.phone && h("button", { type: "button", onclick: () => Devices.open("ext") }, old ? "새 버전 받기" : "연결 방법 보기"));
+  const tags = allTags();
+  if (tagFilter && S.projects.length && !tags.includes(tagFilter)) tagFilter = ""; // 더 쓰지 않는 태그
+  $("tags").hidden = !tags.length;
+  fill($("tags"), h("button", { class: tagFilter ? "" : "on", onclick: () => setTag("") }, "전체"),
+    tags.map((t) => h("button", { class: "t" + (t === tagFilter ? " on" : ""), style: tagColor(t), "aria-pressed": String(t === tagFilter), onclick: () => setTag(t === tagFilter ? "" : t) }, t)));
+  const all = active();
+  const q = $("search").value.trim().toLowerCase();
+  const match = (s) => !q || (s.title || "").toLowerCase().includes(q);
+  const same = (v) => view.type === v.type && view.id === v.id;
+  const nav = (v, name, count, fresh) => h("button", { class: "nav" + (same(v) ? " on" : ""), onclick: () => go(v) },
+    h("span", { class: "name" }, name), h("span", { class: "n" + (fresh ? " new" : "") }, count ? String(count) : ""));
+  const loose = all.filter((s) => !s.project_id);
+  fill($("side"),
+    h("div", { class: "brand" }, h("img", { src: "/icon.svg", alt: "" }), "AI 사무소"),
+    nav({ type: "home" }, "모든 대화", all.length),
+    // 왼쪽에는 갈 곳만 둔다. 하는 일은 그 프로젝트 옆에, 한 번 정하면 되는 것은 설정에 있다.
+    dropZone(h("div", { class: "group" }, h("span", {}, tagFilter ? tagFilter + " 프로젝트" : "프로젝트"),
+      h("button", { title: "새 프로젝트 만들기", "aria-label": "새 프로젝트 만들기", onclick: () => addProject() }, "+")), (id) => { render(); addProject(id); }),
+    shownProjects().map((p) => {
+      const mine = all.filter((s) => s.project_id === p.id), fresh = mine.filter((s) => s.unread).length;
+      const item = dropZone(nav({ type: "project", id: p.id }, p.name, fresh || mine.length, !!fresh), moveTo(p.id));
+      return orderable(item, item, p.id);
+    }),
+    loose.length > 0 && dropZone(nav({ type: "none" }, "프로젝트 없음", loose.filter((s) => s.unread).length || loose.length, loose.some((s) => s.unread)), moveTo(null)),
+    h("div", { class: "end" }, dropZone(nav({ type: "ended" }, "끝낸 대화"), (id) => patch(id, { archived: 1 })),
+      h("button", { class: "nav", onclick: () => Devices.open() }, "설정")));
+
+  const proj = view.type === "project" ? S.projects.find((p) => p.id === view.id) : null;
+  if (view.type === "project" && !proj) return go({ type: "home" });
+  let shown = 0, body;
+  if (view.type === "home") {
+    // 프로젝트마다 묶어서 보여 준다. 새 결과나 진행 중인 대화가 있는 프로젝트가 위로 온다.
+    const groups = shownProjects().map((p) => ({ p, list: all.filter((s) => s.project_id === p.id && match(s)).sort(byOrder) }))
+      .filter((g) => g.list.length || !q)   // 빈 프로젝트도 보여 준다. 찾는 중일 때만 감춘다.;
+    const rest = tagFilter ? [] : loose.filter(match).sort(byOrder);
+    shown = rest.length + groups.reduce((n, g) => n + g.list.length, 0);
+    body = [groups.map((g) => section("p" + g.p.id, g.p.name, g.list, g.p)),
+            rest.length ? section("none", "프로젝트 없음", rest) : []];
+  } else {
+    const list = S.sessions.filter((s) => view.type === "ended" ? s.archived
+      : !s.archived && (view.type === "none" ? !s.project_id : s.project_id === view.id)).filter(match).sort(view.type === "ended" ? byRecent : byOrder);
+    shown = list.length;
+    body = list.map(row);
+  }
+  $("heading").textContent = proj ? proj.name : { home: tagFilter ? tagFilter + " 프로젝트" : "프로젝트", none: "프로젝트 없음", ended: "끝낸 대화" }[view.type];
+  $("sub").textContent = view.type === "home" && !q ? shownProjects().length + "개" : "대화 " + shown + "개" + (q ? " (찾은 결과)" : "");
+  const order = (on, text) => h("button", { class: "text" + (manual === on ? " now" : ""), "aria-pressed": String(manual === on), onclick: () => { setOrder(on); render(); } }, text);
+  fill($("projTools"), view.type === "home" && S.projects.length > 1 && [order(false, "최근 순"), order(true, "직접 정한 순서"),
+    h("button", { class: "text", onclick: () => setShut(foldKeys(), foldKeys().some((k) => !isShut(k))) }, foldKeys().some((k) => !isShut(k)) ? "대화 모두 숨기기" : "대화 모두 보이기")], proj && [
+    h("button", { class: "text", onclick: () => openRun(proj.id) }, "새 작업"),
+    h("button", { class: "text", onclick: () => openPick(proj.id) }, "대화 넣기"),
+    h("button", { class: "text", onclick: () => openTags(proj) }, "태그" + (proj.tags.length ? ": " + proj.tags.join(", ") : "")),
+    h("button", { class: "text", onclick: () => renameProject(proj) }, "이름 바꾸기"),
+    h("button", { class: "text", onclick: () => editKeywords(proj) }, "자동 분류 단어" + (proj.keywords ? ": " + proj.keywords : "")),
+    h("button", { class: "text", onclick: () => removeProject(proj) }, "삭제")]);
+
+  const fresh = all.filter((s) => s.unread).length;
+  document.title = "AI 사무소" + (fresh ? " (" + fresh + ")" : "");
+  fill($("list"), shown || (view.type === "home" && !q && S.projects.length) ? body : h("div", { class: "empty" },
+    q ? [h("b", {}, "찾는 제목이 없습니다")]
+    : view.type === "ended" ? [h("b", {}, "끝낸 대화가 없습니다"), "대화 줄의 \u201C끝내기\u201D 를 누르면 여기로 옮겨집니다."]
+    : S.sessions.length ? [h("b", {}, "진행 중인 대화가 없습니다")] : [
+      h("b", {}, "아직 대화가 없습니다"),
+      "AI 에게 일을 시키면 여기에 나타납니다. 전에 하던 대화는 프로젝트의 \u201C대화 넣기\u201D 로 고르세요.", h("br"),
+      h("button", { style: "margin-top:12px", onclick: () => openPick() }, "예전 대화 넣기")]));
+}
+
+function statusText(s) {
+  const now = Date.now() / 1000;
+  if (s.state === "running") return h("span", { class: "run" }, "일하는 중" + (now - s.started_at < 60 ? "" : " · " + span(now - s.started_at) + "째")); // 알아챈 때부터 센 것이라 초까지는 보여 주지 않는다
+  if (s.state === "closed") return h("span", { title: "끝나는 것을 끝까지 지켜보지 못했습니다. 제목을 눌러 확인해 주세요." }, "끝났는지 모름 · " + ago(s.finished_at));
+  if (s.state === "deleted") return "서비스에서 삭제됨 · " + ago(s.finished_at);
+  if (!s.finished_at) return "";
+  return s.unread ? h("span", { class: "new" }, "새 결과 · " + ago(s.finished_at)) : "끝남 · " + ago(s.finished_at);
+}
+
+function row(s) {
+  const title = s.title || "(제목 없음)";
+  const titleEl = s.url ? h("a", { class: "title", "data-samuso-conv": "", href: s.url, target: "_blank", rel: "noopener", onclick: () => s.unread && patch(s.id, { unread: 0 }) }, title)
+    : h("span", { class: "title" }, title);
+  const proj = view.type === "ended" && S.projects.find((p) => p.id === s.project_id);
+  const sugProj = S.projects.find((p) => p.id === s.sug_project_id);
+  const sugName = sugProj ? sugProj.name : s.sug_new_name;
+  titleEl.setAttribute("draggable", "false"); // 제목을 잡고 끌어도 링크가 아니라 대화 줄이 끌리게 한다
+  return h("div", { class: "row " + (s.state === "running" ? "busy" : s.unread ? "unread" : "rest"), draggable: "true",
+      ondragstart: (e) => { if (!canDrag(e)) return; dragId = s.id; e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", title); e.currentTarget.classList.add("dragging"); },
+      ondragover: (e) => {
+        if (!dragId || !canOrder()) return;
+        e.preventDefault();
+        const r = e.currentTarget.getBoundingClientRect(), up = e.clientY < r.top + r.height / 2;
+        e.currentTarget.classList.toggle("above", up);
+        e.currentTarget.classList.toggle("below", !up);
+      },
+      ondragleave: (e) => !e.currentTarget.contains(e.relatedTarget) && e.currentTarget.classList.remove("above", "below"),
+      ondrop: (e) => {
+        if (!dragId || !canOrder()) return;
+        e.preventDefault();
+        e.stopPropagation(); // 묶음 전체에 놓은 것으로 두 번 처리되지 않게 한다
+        const id = dragId, up = e.currentTarget.classList.contains("above");
+        if (id === s.id) return; // 제자리: 뒤이어 오는 endDrag 가 마무리한다
+        dragId = null;
+        const ids = groupOf(s.project_id).map((x) => x.id).filter((x) => x !== id);
+        ids.splice(ids.indexOf(s.id) + (up ? 0 : 1), 0, id);
+        api("/api/order", "POST", { project_id: s.project_id || null, id, ids }).then(load).catch(say);
+      },
+      ondragend: endDrag },
+    icon(s.provider),
+    h("div", { class: "body" },
+      titleEl,
+      h("div", { class: "line" },
+        h("span", { class: "info" }, label(s.provider), statusText(s) && " · ", statusText(s), s.at && " · " + s.at + "에서만 열림", proj ? " · " + proj.name : ""),
+        h("span", { class: "tools" },
+          s.unread ? h("button", { class: "text", onclick: () => patch(s.id, { unread: 0 }) }, "읽음") : null,
+          h("button", { class: "text", onclick: () => patch(s.id, { archived: s.archived ? 0 : 1 }) }, s.archived ? "다시 꺼내기" : "끝내기"),
+          h("button", { class: "text", onclick: () => confirm("이 대화를 사무소에서 지울까요?\n다시 일을 시켜도 들어오지 않으며, 원래 서비스의 대화는 그대로 있습니다.\n필요하면 \u201C대화 넣기\u201D 로 다시 넣을 수 있습니다.") && api("/api/sessions/" + s.id, "DELETE").then(load).catch(say) }, "삭제"),
+          h("select", { "aria-label": "프로젝트 옮기기", title: "프로젝트 옮기기", onchange: (e) => {
+            if (e.target.value !== "new") return patch(s.id, { project_id: e.target.value ? Number(e.target.value) : null });
+            addProject(s.id); render();
+          } },
+            h("option", { value: "" }, "프로젝트 없음"),
+            S.projects.map((p) => h("option", { value: p.id, selected: p.id === s.project_id }, p.name)),
+            h("option", { value: "new" }, "+ 새 프로젝트 만들기")))),
+      !s.project_id && sugName && h("div", { class: "ask" },
+        (sugProj ? "" : "새 ") + "프로젝트 \u201C" + sugName + "\u201D 에 넣을까요?",
+        h("button", { onclick: () => act(s.id, "accept") }, "넣기"),
+        h("button", { class: "text", onclick: () => act(s.id, "dismiss") }, "아니요"))));
+}
+
+// 끌어 놓기: 대화를 프로젝트 묶음이나 왼쪽 메뉴 위에 놓으면 옮겨진다.
+let dragId = null, dragProj = null;
+// 프로젝트 순서 바꾸기: handle 을 잡고 끌어 다른 프로젝트의 위나 아래에 놓는다. 왼쪽 메뉴와 본문 묶음에 함께 쓴다.
+function orderable(el, handle, projectId) {
+  handle.setAttribute("draggable", "true");
+  handle.addEventListener("dragstart", (e) => {
+    if (!canDrag(e)) return;
+    e.stopPropagation();
+    dragProj = projectId; e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", ""); el.classList.add("dragging");
+  });
+  handle.addEventListener("dragend", endDrag);
+  el.addEventListener("dragover", (e) => {
+    if (!dragProj) return;
+    e.preventDefault();
+    const r = el.getBoundingClientRect(), up = e.clientY < r.top + r.height / 2;
+    el.classList.toggle("above", up); el.classList.toggle("below", !up);
+  });
+  el.addEventListener("dragleave", (e) => { if (dragProj && !el.contains(e.relatedTarget)) el.classList.remove("above", "below"); });
+  el.addEventListener("drop", (e) => {
+    if (!dragProj) return;
+    e.preventDefault();
+    const id = dragProj, up = el.classList.contains("above");
+    if (id === projectId) return; // 제자리: 뒤이어 오는 endDrag 가 마무리한다
+    dragProj = null;
+    const ids = S.projects.map((p) => p.id).filter((x) => x !== id);
+    ids.splice(ids.indexOf(projectId) + (up ? 0 : 1), 0, id);
+    api("/api/order", "POST", { what: "projects", ids }).then(() => { setOrder(true); return load(); }).catch(say);
+  });
+  return el;
+}
+function dropZone(el, onDrop) {
+  let depth = 0; // 안쪽 요소를 지날 때 표시가 깜빡이지 않게 센다
+  const off = () => { depth = 0; el.classList.remove("drop"); };
+  el.addEventListener("dragenter", (e) => { if (dragId) { e.preventDefault(); depth++; el.classList.add("drop"); } });
+  el.addEventListener("dragover", (e) => { if (dragId) { e.preventDefault(); e.dataTransfer.dropEffect = "move"; } });
+  el.addEventListener("dragleave", () => { if (--depth <= 0) off(); });
+  el.addEventListener("drop", (e) => {
+    if (!dragId) return;
+    e.preventDefault();
+    const id = dragId;
+    dragId = null; off(); onDrop(id);
+  });
+  return el;
+}
+// 끝낸 대화나 찾기 결과에서는 일부만 보이므로 순서를 정하지 않는다
+const canOrder = () => view.type !== "ended" && !$("search").value.trim();
+const moveTo = (projectId) => (id) => {
+  const s = S.sessions.find((x) => x.id === id);
+  if (s && (s.project_id !== projectId || s.archived)) patch(id, { project_id: projectId, archived: 0 }); else render();
+};
+
+const patch = (id, body) => api("/api/sessions/" + id, "POST", body).then(load).catch(say);
+const act = (id, what) => api("/api/sessions/" + id + "/" + what, "POST", {}).then(load).catch(say);
+
+function addProject(sessionId) {   // sessionId 를 주면 만든 프로젝트에 그 대화를 바로 넣는다
+  const name = prompt("새 프로젝트 이름");
+  if (name && name.trim()) api("/api/projects", "POST", { name, tags: tagFilter ? [tagFilter] : [] }) // 태그를 골라 보는 중이면 그 태그를 달아 준다
+    .then((p) => sessionId ? patch(sessionId, { project_id: p.id }) : load()).catch(say);
+}
+let tagging = null;
+function openTags(p) {
+  tagging = p;
+  $("tagTitle").textContent = "\u201C" + p.name + "\u201D 태그";
+  $("tagNew").value = "";
+  fill($("tagPick"), allTags().map((t) => h("label", {}, h("input", { type: "checkbox", value: t, checked: p.tags.includes(t) }), h("span", { class: "tag", style: tagColor(t) + ";color:inherit;font-size:13px" }, t))));
+  $("tagDlg").showModal(); $("tagNew").focus();
+}
+$("tagCancel").onclick = () => $("tagDlg").close();
+$("tagForm").onsubmit = (e) => {
+  e.preventDefault();
+  const tags = [...$("tagPick").querySelectorAll("input:checked")].map((x) => x.value).concat($("tagNew").value.split(","));
+  api("/api/projects/" + tagging.id, "POST", { tags, was: tagging.tags }).then(() => { $("tagDlg").close(); return load(); }).catch(say);
+};
+function renameProject(p) {
+  const name = prompt("프로젝트 이름", p.name);
+  if (name && name.trim()) api("/api/projects/" + p.id, "POST", { name }).then(load).catch(say);
+}
+function editKeywords(p) {
+  const k = prompt("제목에 이 단어가 들어간 대화를 이 프로젝트에 넣자고 제안합니다.\n단어는 띄어쓰기로 구분해 적어 주세요.", p.keywords || "");
+  if (k !== null) api("/api/projects/" + p.id, "POST", { keywords: k }).then(load).catch(say);
+}
+function removeProject(p) {
+  if (confirm("프로젝트 \u201C" + p.name + "\u201D 을 지울까요?\n안에 있던 대화는 지워지지 않고 \u201C프로젝트 없음\u201D 으로 옮겨집니다."))
+    api("/api/projects/" + p.id, "DELETE").then(() => go({ type: "home" })).then(load).catch(say);
+}
+
+// 새 작업 시키기
+const web = () => { const at = Devices.locals().at(-1); return at ? { ...WEB, local: { name: "로컬 LLM", url: at + "/", q: true } } : WEB; }; // 이 PC에 연결한 로컬 LLM 화면이 있을 때만
+// 웹에서 열기는 구독으로 쓰는 서비스 화면을 그대로 이용하므로 설정과 추가 요금이 없다.
+const WEB = {
+  claude: { name: "Claude", url: "https://claude.ai/new", q: true },
+  chatgpt: { name: "ChatGPT", url: "https://chatgpt.com/", q: true },
+  gemini: { name: "Gemini", url: "https://gemini.google.com/app", q: false }, // 주소로 지시를 넘기는 방법이 없다
+};
+function openRun(projectId) {
+  document.body.classList.remove("menu");
+  fill($("runProvider"), Object.entries(web()).map(([k, w]) => h("option", { value: k }, w.name)));
+  try { const last = localStorage.getItem("sd-run"); if ([...$("runProvider").options].some((o) => o.value === last)) $("runProvider").value = last; } catch (e) { /* 무시 */ }
+  fill($("runProject"), h("option", { value: "" }, "프로젝트 없음"),
+    S.projects.map((p) => h("option", { value: p.id, selected: p.id === projectId }, p.name)));
+  syncRun(); $("runDlg").showModal(); $("runPrompt").focus();
+}
+function syncRun() {
+  $("runErr").textContent = "";
+  $("runHint").textContent = web()[$("runProvider").value].q ? "새 탭이 열리고 지시가 입력됩니다. 비어 있으면 붙여 넣으세요 (복사돼 있습니다)."
+    : "새 탭이 열립니다. 지시는 복사되어 있으니 붙여 넣으세요.";
+}
+$("runProvider").onchange = syncRun;
+$("runCancel").onclick = () => $("runDlg").close();
+$("runForm").onsubmit = async (e) => {
+  e.preventDefault();
+  const v = $("runProvider").value, text = $("runPrompt").value.trim();
+  const project_id = $("runProject").value ? Number($("runProject").value) : null;
+  if (!text) return;
+  try { localStorage.setItem("sd-run", v); } catch (er) { /* 무시 */ }
+  const w = web()[v], q = encodeURIComponent(text);
+  navigator.clipboard.writeText(text).catch(() => { $("runErr").textContent = "복사하지 못했습니다. 지시를 직접 복사해 주세요."; });
+  api("/api/launch", "POST", { provider: v, project_id }).catch(say);
+  window.open(w.url + (w.q && q.length < 6000 ? "?q=" + q : ""), "_blank", "noopener"); // 긴 지시는 주소에 담기지 않아 붙여 넣는다
+  $("runPrompt").value = ""; $("runDlg").close();
+};
+
+// 기존 대화 가져오기: 확장이 서비스의 대화 목록에서 본 것 가운데 골라 넣는다
+let pick = { items: [], sig: "", chosen: new Map(), timer: null };
+async function loadPick() {
+  const { items } = await api("/api/candidates"), sig = JSON.stringify(items);
+  if (pick.sig && sig === pick.sig) return;
+  pick.items = items; pick.sig = sig;
+  whenIdle(drawPick);
+}
+// 고를 수 있는 것: 이미 들어와 있지만 "프로젝트 없음"인 대화를 맨 위에, 그다음 아직 넣지 않은 대화. 들어와 있는 것은 새로 만들지 않고 그 줄을 옮긴다.
+// 다른 프로젝트에 있는 것은 제목으로 찾을 때만 보인다. 이름이 비슷한 다른 대화를 잘못 고르지 않게 어디에 있는지도 적는다.
+function pickable(q) {
+  const to = $("pickProject").value, names = new Map(S.projects.map((p) => [p.id, p.name]));
+  const here = !to ? [] : active().filter((s) => !s.key.startsWith("path:") && names.get(s.project_id) !== to && (q || !s.project_id))
+    .sort((a, b) => !!a.project_id - !!b.project_id || b.updated_at - a.updated_at)
+    .map((s) => ({ provider: s.provider, key: s.key, title: s.title, url: s.url, at: names.get(s.project_id) || "프로젝트 없음" }));
+  return [...here, ...pick.items];
+}
+function drawPick() {
+  // 서비스마다 몇 개를 읽었는지 보여 주고 골라 보게 한다. 하나도 없는 서비스는 바로 열 수 있게 한다.
+  const q = $("pickSearch").value.trim().toLowerCase(), all = pickable(q), ids = new Set(pickable("모두").map((c) => c.provider + "|" + c.key));
+  for (const id of pick.chosen.keys()) if (!ids.has(id)) pick.chosen.delete(id); // 넣을 프로젝트를 바꿔 목록에서 빠진 것
+  const count = (p) => all.filter((c) => c.provider === p).length;
+  if (pick.only && !count(pick.only)) pick.only = "";
+  const choose = (p) => () => { pick.only = p; drawPick(); };
+  fill($("pickFrom"), h("button", { type: "button", class: pick.only ? "" : "on", onclick: choose("") }, "전체 " + all.length),
+    Object.entries({ ...S.labels, ...web() }).map(([p, w]) => count(p)
+      ? h("button", { type: "button", class: pick.only === p ? "on" : "", onclick: choose(p) }, icon(p), (w.name || w) + " " + count(p))
+      : w.url && h("a", { href: w.url, target: "_blank", rel: "noopener" }, icon(p), w.name + " 열기")));
+  const list = all.filter((c) => (!pick.only || c.provider === pick.only) && (!q || (c.title || "").toLowerCase().includes(q)));
+  fill($("pickList"), list.length ? list.map((c) => {
+    const id = c.provider + "|" + c.key;
+    return h("label", {},
+      h("input", { type: "checkbox", checked: pick.chosen.has(id), onchange: (e) => { e.target.checked ? pick.chosen.set(id, c) : pick.chosen.delete(id); countPick(); } }),
+      icon(c.provider), h("span", { class: "name" }, c.title || "(제목 없음)"), c.at && h("span", { class: "at" }, c.at));
+  }) : h("div", { class: "empty", style: "padding:30px 20px" }, q ? "찾는 제목이 없습니다."
+    : "넣을 대화가 아직 보이지 않습니다. 위에서 서비스를 열고 왼쪽 대화 목록을 펼쳐 두면 잠시 뒤 여기에 저절로 나타납니다."));
+  countPick();
+}
+function countPick() {
+  $("pickOk").textContent = pick.chosen.size ? pick.chosen.size + "개 넣기" : "넣기";
+  $("pickOk").disabled = !pick.chosen.size;
+}
+function openPick(projectId) {
+  document.body.classList.remove("menu");
+  pick.items = []; pick.sig = ""; pick.only = ""; pick.chosen.clear(); $("pickSearch").value = ""; $("pickErr").textContent = "";
+  fill($("pickProject"), h("option", { value: "" }, "프로젝트 없음"),
+    S.projects.map((p) => h("option", { value: p.name, selected: p.id === projectId }, p.name)), h("option", { value: "\u0000new" }, "+ 새 프로젝트 만들기"));
+  clearInterval(pick.timer);
+  drawPick(); if (!$("pickDlg").open) $("pickDlg").showModal(); loadPick().catch(say);
+  pick.timer = setInterval(() => loadPick().catch(() => {}), 3000);
+}
+$("pickDlg").addEventListener("close", () => clearInterval(pick.timer));
+$("pickSearch").oninput = drawPick;
+$("pickProject").onchange = drawPick;
+$("pickCancel").onclick = () => $("pickDlg").close();
+$("pickForm").onsubmit = async (e) => {
+  e.preventDefault();
+  let project = $("pickProject").value;
+  if (project === "\u0000new") {
+    project = (prompt("새 프로젝트 이름") || "").trim();
+    if (!project) return;
+  }
+  $("pickOk").disabled = true; $("pickErr").textContent = "";
+  try {
+    await api("/api/import", "POST", { items: [...pick.chosen.values()], project });
+    $("pickDlg").close(); load();
+  } catch (er) { $("pickErr").textContent = er.message; countPick(); }
+};
+
+// 설정 창은 devices.js 가 채운다.
+$("netClose").onclick = () => $("netDlg").close();
+
+$("menuBtn").onclick = () => document.body.classList.toggle("menu");
+$("list").addEventListener("click", () => document.body.classList.remove("menu"));
+$("search").oninput = render;
+setInterval(() => whenIdle(render), 30000);  // 경과 시간 표시 갱신
+// 새 버전이 올라가는 몇 초 동안 이 파일만 없을 수 있다. 그때는 잠시 뒤 다시 연다
+{ const more = document.createElement("script"); more.src = "/devices.js"; more.onerror = () => setTimeout(() => location.reload(), 4000); document.body.append(more); }
+</script>
+</body>
+</html>

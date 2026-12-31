@@ -1,0 +1,22 @@
+plugins { id "com.android.application" version "8.13.2" }
+
+// 서명 키는 저장소에 두지 않는다. 환경 변수 SAMUSO_KEY(파일)와 SAMUSO_KEY_PASS(암호)로 넘긴다.
+def keyFile = System.getenv("SAMUSO_KEY")
+
+android {
+    namespace "io.github.hyoungshick.samuso"
+    compileSdk 36
+    defaultConfig { minSdk 26; targetSdk 36; versionCode 4; versionName "1.3" }
+    buildFeatures { buildConfig true }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+    signingConfigs {
+        release { if (keyFile) { storeFile file(keyFile); storeType "PKCS12"; storePassword System.getenv("SAMUSO_KEY_PASS"); keyAlias "samuso"; keyPassword System.getenv("SAMUSO_KEY_PASS") } }
+    }
+    buildTypes { release { if (keyFile) signingConfig signingConfigs.release } }
+}
+
+dependencies {
+    // 알림: 구글 플레이 서비스로 받되 Firebase 계정이 필요 없는 표준 웹 푸시
+    implementation "org.unifiedpush.android:connector:3.3.6"
+    implementation "org.unifiedpush.android:embedded-fcm-distributor:3.1.0"
+}
