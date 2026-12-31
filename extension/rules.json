@@ -7,7 +7,8 @@
     "pinned: 목록 맨 위에 고정한 대화의 설명 글. 이런 대화는 일을 시켜도 순서가 바뀌지 않는다.",
     "menu: 화면이 좁으면 대화 목록을 접어 두고 아예 만들지 않는 사이트에서 목록을 펴는 단추. 최소화된 지켜보기 창은 폭이 0이라 늘 접혀 있다.",
     "typed: 쓰던 글이 있는지 보는 입력칸. attached: 붙인 파일을 지우는 단추의 이름. 이 둘이 있는 탭은 다른 대화를 여는 데 쓰지 않는다.",
-    "local: 로컬 LLM 화면(Open WebUI). 주소가 사람마다 달라 확장 창에서 연결한 곳에만 쓴다. list: 왼쪽 목록의 자리. 첫 화면 본문에도 이름이 다른 대화 링크가 있어 목록 안의 것만 본다. listMark: 목록에서 도는 그림. 2026-12-31 에 0.14.3 의 실제 화면에서 확인했다."
+    "local: 로컬 LLM 화면(Open WebUI). 주소가 사람마다 달라 확장 창에서 연결한 곳에만 쓴다. list: 왼쪽 목록의 자리. 첫 화면 본문에도 이름이 다른 대화 링크가 있어 목록 안의 것만 본다. listMark: 목록에서 도는 그림. 2026-12-31 에 0.14.3 의 실제 화면에서 확인했다.",
+    "usage: 남은 사용량. page: 사용량 화면. every: 열린 탭에서 이만큼(분)마다 읽는다. 없으면 사용자가 그 화면을 열었을 때만 읽는다(Gemini 는 화면 안에 불러오는 것을 막는다). path: 그 화면의 주소. week, short: 주간 한도와 짧은 한도의 이름. api: 화면 대신 값을 받는 주소. ChatGPT 와 Gemini 는 2027-01-01 에 실제 화면에서 확인했다."
   ],
   "typed": "textarea, [contenteditable='true']",
   "attached": "(파일|첨부).*(삭제|제거)|(삭제|제거).*(파일|첨부)|remove.*(file|attachment|image)",
@@ -21,7 +22,13 @@
         "[data-is-streaming=\"true\"]"
       ],
       "listBusy": "(실행 중|작업 중|running|working)",
-      "strip": "\\s*[-|–]\\s*Claude\\s*$"
+      "strip": "\\s*[-|–]\\s*Claude\\s*$",
+      "usage": {
+        "page": "/settings/usage",
+        "every": 30,
+        "api": "/api/organizations/{org}/usage",
+        "accounts": "/api/organizations"
+      }
     },
     "chatgpt.com": {
       "provider": "chatgpt",
@@ -31,7 +38,14 @@
       ],
       "listBusy": "(작업 중|응답 중|생성 중|working|in progress|running)",
       "strip": "\\s*[-|–]\\s*ChatGPT\\s*$",
-      "pinned": "(고정된|pinned)"
+      "pinned": "(고정된|pinned)",
+      "usage": {
+        "page": "/settings/usage?tab=overview",
+        "path": "^/settings/usage",
+        "every": 60,
+        "week": "^(주간 사용 한도|weekly( usage)? limit)$",
+        "short": "^(5시간 사용 한도|5[- ]?hours?( usage)? limit)$"
+      }
     },
     "gemini.google.com": {
       "provider": "gemini",
@@ -43,7 +57,13 @@
       ],
       "listBusy": "(진행 중|생성 중|in progress|generating)",
       "menu": "[data-test-id=\"side-nav-menu-button\"], button[aria-label=\"기본 메뉴\"]",
-      "strip": "\\s*[-|–]\\s*(Google\\s+)?Gemini\\s*$"
+      "strip": "\\s*[-|–]\\s*(Google\\s+)?Gemini\\s*$",
+      "usage": {
+        "page": "/usage",
+        "path": "^(/u/\\d+)?/usage/?$",
+        "week": "^(주간 한도|weekly( usage)? limit)$",
+        "short": "^(현재 사용량|current usage)( info)?$"
+      }
     }
   },
   "local": {

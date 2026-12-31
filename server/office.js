@@ -25,6 +25,8 @@ const CONV = { claude: "https://claude.ai/chat/", chatgpt: "https://chatgpt.com/
 const GENERIC = new Set(["", "claude", "chatgpt", "gemini", "google gemini", "new chat", "새 채팅", "새 대화", "open webui", "새로운 채팅", "untitled", "제목 없음", "콘텐츠로 바로 가기", "skip to content", "skip to main content"]);
 const STOP = new Set("the a an of for and to in on with from new chat about 대화 관련 대한 그리고 정리 요청".split(" "));
 const PARTICLES = ["으로", "에서", "에게", "부터", "까지", "은", "는", "이", "가", "을", "를", "의", "에", "로", "와", "과", "도", "만"];
+const USAGE_PAGES = Object.fromEntries(Object.entries(RULES.sites).filter(([, r]) => r.usage).map(([host, r]) => [r.provider, "https://" + host + r.usage.page]));
+const USAGE_LIFE = 86400; // 이보다 오래된 남은 사용량은 믿지 않는다
 const MIN_SECONDS = 15, ACTIVE_DAYS = 7, CODE_LIFE = 600, CODE_TRIES = 8, CODE_BURNS = 3, SMALL = 4096, COOKIE = "__Host-samuso";
 const PUSH_HOSTS = /(^|\.)(fcm\.googleapis\.com|push\.services\.mozilla\.com|notify\.windows\.com|push\.apple\.com)$/;
 // 그 PC에서만 열리는 주소. 로컬 LLM 의 대화는 다른 기기에서도 상태는 보이지만 열 수는 없다
@@ -47,6 +49,7 @@ const ROUTES = [
   ["GET", "/api/candidates", (o) => o.candidates()],
   ["POST", "/api/events", (o, c) => { o.ver(c.me, c.body); return o.ingest(c.body, c.me); }],
   ["POST", "/api/titles", (o, c) => { o.ver(c.me, c.body); return o.titles(c.body, c.me); }],
+  ["POST", "/api/usage", (o, c) => { o.ver(c.me, c.body); return o.usage(c.body); }],
   ["POST", "/api/keep", (o, c) => o.keep(c.me, c.body)],
   ["POST", "/api/auto", (o, c) => o.auto(c.body)],
   ["POST", "/api/order", (o, c) => o.whole(() => o.order(c.body))],
@@ -272,6 +275,26 @@ export class Office extends DurableObject {
   }
 
   // ---- 대화와 프로젝트 고치기 -----------------------------------------------
+  // 서비스마다 가장 최근에 읽은 남은 사용량 하나만 둔다. week: 주간 한도, short: 몇 시간마다 다시 차는 한도
+  usage(b) {
+    const t = now(), clean = (l) => { const left = l?.left, reset = l?.reset ?? null; return typeof left === "number" && left >= 0 && left <= 100 && (reset === null || (typeof reset === "number" && reset > t && reset < t + 8 * 86400)) ? { left: Math.floor(left), reset } : null; };
+    const week = clean(b.week);
+    if (!USAGE_PAGES[b.provider] || !week) throw new ApiError("사용량이 올바르지 않습니다");
+    this.put("usage:" + b.provider, { week, short: clean(b.short), at: t });
+    this.changed();
+    return { ok: true };
+  }
+  // 오래되었거나 그사이 초기화된 값은 틀린 숫자이므로 빼고, 다시 확인할 주소만 준다
+  usages() {
+    const t = now(), out = {};
+    for (const [p, page] of Object.entries(USAGE_PAGES)) {
+      const u = this.kv("usage:" + p);
+      if (!u) continue;
+      const live = (l) => (l && (l.reset === null || l.reset > t) ? l : null), fresh = t - u.at < USAGE_LIFE;
+      out[p] = { page, at: u.at, week: fresh ? live(u.week) : null, short: fresh ? live(u.short) : null };
+    }
+    return out;
+  }
   auto(b) { // 새 대화가 저절로 들어오게 할지, 서비스마다
     if (!LABELS[b.provider]) throw new ApiError("모르는 서비스입니다");
     this.put("manual", [...this.manual().filter((p) => p !== b.provider), ...(b.on ? [] : [b.provider])]);
@@ -360,7 +383,7 @@ export class Office extends DurableObject {
     // at: 이 기기에서 열 수 없는 대화가 있는 PC 의 이름
     const sessions = this.q("SELECT * FROM sessions ORDER BY updated_at DESC LIMIT 1000").map((s) => (s.dev !== pc && inPc(s.url) ? { ...s, url: "", at: names.get(s.dev) || "다른 PC" } : s));
     const { local, ...labels } = LABELS, used = this.row("SELECT 1 FROM sessions WHERE provider='local'") || this.row("SELECT 1 FROM catalog WHERE provider='local'"); // 로컬 LLM 은 쓰는 사람에게만 보인다
-    return { projects: this.projects(), sessions, labels: used ? LABELS : labels, icons, app: APP, ext: { latest: VERSION, oldest: OLDEST }, manual: this.manual(),
+    return { projects: this.projects(), sessions, labels: used ? LABELS : labels, icons, app: APP, ext: { latest: VERSION, oldest: OLDEST }, manual: this.manual(), usage: this.usages(),
       push: !!me.push, paired: !!this.row("SELECT 1 FROM devices WHERE parent=?", me.id), watchers: this.row("SELECT COUNT(*) AS n FROM devices WHERE parent IS NOT NULL").n, devices: this.row("SELECT COUNT(*) AS n FROM devices WHERE parent IS NULL").n };
   }
   projects() { return this.q("SELECT * FROM projects ORDER BY name COLLATE NOCASE").map((p) => ({ ...p, tags: JSON.parse(p.tags || "[]") })); }

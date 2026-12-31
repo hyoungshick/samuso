@@ -1,6 +1,6 @@
 // 확장의 뒤에서 도는 부분. 여기서는 일어난 일을 받아 맡은 곳에 넘기기만 한다.
-// tools.js 공통, office.js 사무소와의 통신, tabs.js 탭 상태, open.js 대화 열기, keeper.js 다른 기기에서 시킨 일 지켜보기
-importScripts("tools.js", "office.js", "tabs.js", "open.js", "keeper.js");
+// tools.js 공통, office.js 사무소와의 통신, tabs.js 탭 상태, open.js 대화 열기, keeper.js 다른 기기에서 시킨 일 지켜보기, quota.js 남은 사용량
+importScripts("tools.js", "office.js", "tabs.js", "open.js", "keeper.js", "quota.js");
 
 every("rules", 1, 60);
 every("keep", 0.5, KEEP_MIN);
@@ -9,7 +9,7 @@ serial(() => hookLocals());
 
 async function onAlarm(name) {
   if (name === "rules") return getRules();
-  if (name === "keep") { await serial(payOwed); await serial(recheck); return keepWatch(); } // payOwed: Chrome 을 껐다 켜기 전에 못 전한 것까지
+  if (name === "keep") { await serial(payOwed); await serial(recheck); await readUsage(); return keepWatch(); } // payOwed: Chrome 을 껐다 켜기 전에 못 전한 것까지
   if (!(await chrome.storage.session.get("missed")).missed) return;
   if (await isLinked()) return serial(resync);
   if (await getToken()) chrome.alarms.create("retry", { delayInMinutes: 2 });
@@ -36,7 +36,7 @@ const ASKS = {
 // 듣기만 하는 소식. 온 차례대로 하나씩 처리한다
 const NEWS = {
   // 탭에 보이는 서비스 아이콘의 주소를 함께 넘겨 대시보드가 같은 아이콘을 쓰게 한다.
-  "sd-state": async (msg, tab) => { if (!(await isKeeperTab(tab.id))) await onState(tab.id, { ...msg, icon: msg.own === false ? "" : tab.favIconUrl }); },
+  "sd-state": async (msg, tab) => { if (!(await isKeeperTab(tab.id))) await onState(tab.id, { ...msg, icon: msg.own === false ? "" : tab.favIconUrl }); await onUsagePage(tab.id, msg.url); },
   "sd-titles": async (msg, tab) => {
     // 지켜보기 창은 이름만 맞춘다(목록이 스스로 바뀌는 Claude 는 그대로 믿는다). 일하는 중인지는 keeper.js 가 직접 들어가 보고 정한다
     if (msg.provider !== "claude" && await isKeeperTab(tab.id)) msg.items = msg.items.filter((i) => !i.stale).map(({ key, title }) => ({ key, title }));
@@ -45,6 +45,7 @@ const NEWS = {
   "sd-open": async (msg, tab, sender) => {
     if (await isHub(sender.url) && inSites(msg.url, await sites())) await openConv(msg.url, 0, tab.windowId);
   },
+  "sd-usage": async ({ provider, week, short }) => { await send({ provider, week, short }, "/api/usage"); }, // 놓쳐도 다음 차례에 다시 읽으므로 post 로 간직하지 않는다
   "sd-deleted": async (msg) => { for (const key of msg.keys) await post({ provider: msg.provider, key, state: "deleted" }); },
 };
 chrome.runtime.onMessage.addListener((msg, sender, reply) => {

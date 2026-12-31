@@ -6,15 +6,15 @@
 <h1>AI 사무소 개인정보 안내</h1>
 <p>AI 사무소는 Claude, ChatGPT, Gemini, 로컬 LLM 에 맡긴 대화의 진행 상태를 한 화면에서 보는 프로그램입니다. 사무소는 쓰는 사람이 자기 Cloudflare 계정에 직접 만들고, Chrome 확장 "AI 사무소 연결"과 안드로이드 앱 "AI 사무소"는 그 사람이 연결한 사무소 한 곳하고만 정보를 주고받습니다. 개발자는 이 정보를 받거나 볼 수 없습니다.</p>
 <h2>다루는 정보</h2>
-<ul><li>claude.ai, chatgpt.com, gemini.google.com 의 대화 제목, 주소, 진행 여부, 삭제 여부. 자동 추가를 끈 서비스도 "대화 넣기"에서 고를 수 있도록 왼쪽 목록에 보인 제목을 사무소에 보관합니다.</li><li>사용자가 확장에서 직접 연결한 로컬 LLM 화면(Open WebUI)의 대화 제목, 주소, 진행 여부. 연결하지 않은 주소는 보지 않습니다.</li><li>사용자가 만든 프로젝트 이름과 태그</li><li>연결된 기기의 종류와 마지막 접속 시각, 알림을 켠 기기의 알림 주소</li><li>대화가 언제 어느 기기의 보고로 시작되고 끝났는지에 대한 최근 기록 500개 (제목은 적지 않습니다)</li></ul>
+<ul><li>claude.ai, chatgpt.com, gemini.google.com 의 대화 제목, 주소, 진행 여부, 삭제 여부. 자동 추가를 끈 서비스도 "대화 넣기"에서 고를 수 있도록 왼쪽 목록에 보인 제목을 사무소에 보관합니다.</li><li>사용자가 확장에서 직접 연결한 로컬 LLM 화면(Open WebUI)의 대화 제목, 주소, 진행 여부. 연결하지 않은 주소는 보지 않습니다.</li><li>세 서비스의 사용량 화면에 나오는 남은 비율과 초기화 시각</li><li>사용자가 만든 프로젝트 이름과 태그</li><li>연결된 기기의 종류와 마지막 접속 시각, 알림을 켠 기기의 알림 주소</li><li>대화가 언제 어느 기기의 보고로 시작되고 끝났는지에 대한 최근 기록 500개 (제목은 적지 않습니다)</li></ul>
 <h2>다루지 않는 정보</h2>
 <p>대화 내용, 비밀번호, 결제 정보, 다른 사이트의 방문 기록은 읽거나 보내지 않습니다.</p>
 <h2>안드로이드 앱</h2>
 <p>앱은 연결한 사무소의 화면을 보여 주고 알림을 받습니다. 휴대폰에는 사무소 주소와 접속 열쇠만 저장하며, 앱을 지우면 함께 지워집니다. 연락처, 위치, 사진 등은 요청하지 않습니다. 알림은 Google 의 알림 서비스(FCM)를 거쳐 옵니다.</p>
 <h2>쓰는 목적과 보관</h2>
-<p>대화가 일하는 중인지, 끝났는지 보여 주고 알리는 데만 씁니다. 정보를 팔거나 광고에 쓰거나 다른 사람에게 넘기지 않습니다. 정보는 사용자의 Cloudflare 계정에 보관됩니다. 사무소에서 대화를 삭제하면 다시 들어오지 않도록 그 대화의 제목과 번호만 남기며, 사무소를 Cloudflare 에서 지우면 모두 지워집니다. 알림은 암호화해 보내므로 알림을 전달하는 회사가 내용을 볼 수 없습니다.</p>
+<p>대화가 일하는 중인지, 끝났는지 보여 주고 알리는 데와, 남은 사용량을 보여 주는 데만 씁니다. 정보를 팔거나 광고에 쓰거나 다른 사람에게 넘기지 않습니다. 정보는 사용자의 Cloudflare 계정에 보관됩니다. 사무소에서 대화를 삭제하면 다시 들어오지 않도록 그 대화의 제목과 번호만 남기며, 사무소를 Cloudflare 에서 지우면 모두 지워집니다. 알림은 암호화해 보내므로 알림을 전달하는 회사가 내용을 볼 수 없습니다.</p>
 <h2>Privacy summary</h2>
-<p>The extension reads only conversation titles, URLs and running or deleted status on the three supported sites and on a local LLM page (Open WebUI) that the user connects by hand, and sends them solely to the AI Samuso server that the user deploys in their own Cloudflare account and connects by hand. The Android app only shows that server and receives its encrypted notifications. The developer receives nothing. Conversation content is never read. Data is never sold, shared or used for advertising. The use of this information complies with the Chrome Web Store User Data Policy, including the Limited Use requirements.</p>
+<p>The extension reads only conversation titles, URLs and running or deleted status and remaining usage limits on the three supported sites, and the same conversation details on a local LLM page (Open WebUI) that the user connects by hand, and sends them solely to the AI Samuso server that the user deploys in their own Cloudflare account and connects by hand. The Android app only shows that server and receives its encrypted notifications. The developer receives nothing. Conversation content is never read. Data is never sold, shared or used for advertising. The use of this information complies with the Chrome Web Store User Data Policy, including the Limited Use requirements.</p>
 <h2>문의</h2><p>Chrome 웹 스토어나 Google Play 의 개발자 연락처로 보내 주세요.</p>
-<p>2026년 12월 31일</p>
+<p>2027년 1월 1일</p>
 </body></html>

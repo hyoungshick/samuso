@@ -132,6 +132,7 @@ async function getRules() {
   try {
     const rules = await (await fetch((await getHome()) + "/rules.json", { cache: "no-store", signal: AbortSignal.timeout(POST_MS) })).json(), text = JSON.stringify(rules), old = (await chrome.storage.local.get("rulesText")).rulesText;
     for (const r of [...Object.values(rules.sites), ...(rules.local ? [rules.local] : [])]) { for (const k of ["conv", "strip"]) new RegExp(r[k]); for (const k of ["listBusy", "pinned"]) if (r[k]) new RegExp(r[k]); } // 잘못된 규칙이면 여기서 멈추고 쓰던 것을 계속 쓴다
+    for (const { usage: u } of Object.values(rules.sites)) if (u) for (const k of ["path", "week", "short"]) new RegExp(u[k] || "");
     new RegExp(rules.stop);
     if (rules.attached) new RegExp(rules.attached);
     if (text === old) return; // 저장소는 항목 순서를 바꾸므로 글자 그대로 따로 둔 것과 견준다

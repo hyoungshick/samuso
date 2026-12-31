@@ -1,4 +1,4 @@
 /*
   X-Content-Type-Options: nosniff
   Referrer-Policy: no-referrer
-  Content-Security-Policy: default-src 'none'; script-src 'self' 'sha256-EnScg7ugx47QtYvx6dNPBNkL8PSu9SHCw4xzVnrLVvo=' 'sha256-o9oG9z4x8aPTdUKdneZSLEK6joQ2wUbOsu55p+6gGXw='; style-src 'self' 'unsafe-inline'; img-src 'self' https: data:; connect-src 'self'; manifest-src 'self'; worker-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'
+  Content-Security-Policy: default-src 'none'; script-src 'self' 'sha256-sUH2I0uOLDqPKF2iq4JfsOTkOO1VoBTVkbmXDCJCORI=' 'sha256-o9oG9z4x8aPTdUKdneZSLEK6joQ2wUbOsu55p+6gGXw='; style-src 'self' 'unsafe-inline'; img-src 'self' https: data:; connect-src 'self'; manifest-src 'self'; worker-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'

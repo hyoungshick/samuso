@@ -13,11 +13,11 @@
   /* 다크를 기준으로 정하고 라이트는 그에 맞춘다. --on: 강조색 단추 위의 글자, --tint: 새 결과와 일하는 중 바탕의 진하기, --lift: 태그 색을 밝히는 정도 */
   :root {
     --bg: #1a1a1d; --side: #222226; --line: #37373e; --ink: #ececf0; --mute: #a4a4ae;
-    --hover: #2d2d33; --accent: #7aa8ff; --on: #0d1526; --run: #f3b15c; --err: #ff8a82; --badge: #3a3a42; --tint: 15%; --lift: 66%;
+    --hover: #2d2d33; --accent: #7aa8ff; --on: #0d1526; --run: #f3b15c; --err: #ff8a82; --ok: #6fcf97; --badge: #3a3a42; --tint: 15%; --lift: 66%;
   }
   @media (prefers-color-scheme: light) {
     :root { --bg: #ffffff; --side: #f7f7f8; --line: #e7e7ea; --ink: #1d1d1f; --mute: #6e6e76;
-            --hover: #efeff2; --accent: #2563eb; --on: #ffffff; --run: #b45309; --err: #c62828; --badge: #e4e4e9; --tint: 9%; --lift: 100%; }
+            --hover: #efeff2; --accent: #2563eb; --on: #ffffff; --run: #b45309; --err: #c62828; --ok: #15803d; --badge: #e4e4e9; --tint: 9%; --lift: 100%; }
   }
   * { box-sizing: border-box; }
   html, body { height: 100%; }
@@ -48,6 +48,14 @@
   .nav.on { background: var(--hover); font-weight: 600; }
   .nav .name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .nav .n { color: var(--mute); font-size: 12px; font-weight: 400; }
+  .left { justify-content: space-between; color: var(--mute); font-size: 13px; }
+  .left span { white-space: nowrap; display: inline-flex; align-items: center; gap: 5px; }
+  .left .ico, .quota .ico { width: 15px; height: 15px; }
+  .quota { display: grid; grid-template-columns: 15px 1fr auto; align-items: center; gap: 0 8px; padding: 5px 8px; border-radius: 6px; color: var(--ink); text-decoration: none; font-size: 13px; }
+  .quota:hover { background: var(--hover); }
+  .quota small { grid-column: 2 / 4; color: var(--mute); font-size: 12px; }
+  #quota:empty { display: none; }
+  .plenty { color: var(--ok); font-weight: 600; }
   .nav .n.new { color: var(--accent); font-weight: 700; }
 
   main { display: flex; flex-direction: column; min-width: 0; height: 100%; }
@@ -194,6 +202,7 @@
     .acts { display: none; opacity: 1; flex-basis: 100%; margin: 4px 0 2px; gap: 6px; }
     .sec.open .acts { display: flex; }
     .sec button.act:not(.more) { border: 1px solid var(--line); border-radius: 99px; padding: 5px 12px; }
+    #quota { margin: 8px 10px 0; } #quota .left { justify-content: flex-start; gap: 20px; padding: 10px 6px; font-size: 14px; } #quota .quota { padding: 8px 6px; font-size: 14px; }
     .kids { margin-left: 12px; } .row { padding: 10px 12px; } .kids .row { padding: 10px 12px; }
     #tags { flex-wrap: nowrap; overflow-x: auto; } #tags button { flex: none; }
     button { padding: 7px 12px; }
@@ -212,6 +221,7 @@
     </div>
     <div id="warn" hidden></div>
     <div id="tags" hidden></div>
+    <div id="quota"></div>
     <div class="head"><h1 id="heading"></h1><span class="sub" id="sub"></span><span id="projTools"></span></div>
     <div id="list"></div>
   </main>
@@ -391,6 +401,37 @@ function showArrivals(before) {
   if (keys.size) remember(keys, false);
 }
 
+// 남은 사용량. 어느 서비스에 일을 맡길지는 이번 주에 남은 양으로 정한다. 몇 시간마다 다시 차는 한도는 막혔을 때만 언제부터 되는지 보인다.
+const WEEK = 7 * 86400;
+let quotaOpen = false;
+const narrow = matchMedia("(max-width: 760px)"); // 메뉴가 숨는 화면(휴대폰)에서는 남은 사용량을 첫 화면 위에 둔다
+narrow.addEventListener("change", () => render());
+const clock = (t) => new Date(t * 1000).toTimeString().slice(0, 5);
+function quota(u) {
+  const t = Date.now() / 1000, live = (l) => (l && (l.reset === null || l.reset > t) ? l : null), week = live(u.week), short = live(u.short);
+  if (!week) return null;
+  const until = [week, short].filter((l) => l && l.left <= 0 && l.reset).map((l) => l.reset).sort((a, b) => b - a)[0]; // 막힌 한도가 모두 풀리는 때
+  return { left: week.left, text: until && until - t < 86400 ? clock(until) + "부터" : week.left + "%", reset: week.reset,
+    plenty: !until && week.reset !== null && week.left - (week.reset - t) / WEEK * 100 >= 25 }; // 남은 시간에 견주어 많이 남았다
+}
+function resetDay(t) {
+  if (t === null) return "";
+  const day = (x) => new Date(x).setHours(0, 0, 0, 0), n = Math.round((day(t * 1000) - day(Date.now())) / 86400000);
+  return (n < 1 ? "오늘 " + clock(t) : n === 1 ? "내일 " + clock(t) : n + "일 뒤") + " 초기화";
+}
+function quotas() {
+  const all = Object.entries(S.usage || {}).map(([p, u]) => ({ p, u, q: quota(u) })), now = all.filter((x) => x.q);
+  if (!all.length) return null;
+  // 읽는 것은 PC의 확장이므로, 휴대폰에서는 사용량 화면을 열어도 새로워지지 않는다. 그래서 누르는 줄로 만들지 않는다
+  const line = (u, ...kids) => (Devices.phone ? h("div", { class: "quota" }, kids) : h("a", { class: "quota", href: u.page, target: "_blank", rel: "noopener" }, kids));
+  const more = quotaOpen && h("div", { id: "quotas" }, all.map(({ p, u, q }) => line(u, icon(p), h("span", {}, label(p)),
+      h("span", { class: q && q.plenty ? "plenty" : "" }, q ? q.text + (q.text.endsWith("%") ? " 남음" : "") : "–"),
+      h("small", {}, q ? [q.text.endsWith("%") ? "" : "이번 주 " + q.left + "% 남음", resetDay(q.reset), Date.now() / 1000 - u.at > 7200 ? ago(u.at) + " 확인" : ""].filter(Boolean).join(" · ") : Devices.phone ? "PC에서 다시 확인" : "눌러서 다시 확인"))));
+  const row = h("button", { class: "nav left", "aria-expanded": String(quotaOpen), "aria-label": "이번 주 남은 사용량. " + now.map(({ p, q }) => label(p) + " " + q.text).join(", "), title: "이번 주 남은 사용량", onclick: () => { quotaOpen = !quotaOpen; render(); } },
+      now.length ? now.map(({ p, q }) => h("span", { class: q.plenty ? "plenty" : "" }, icon(p), q.text.replace("부터", ""))) : "남은 사용량");
+  return narrow.matches ? [row, more] : [more, row]; // 펼쳐도 누른 줄은 제자리에 있게
+}
+
 // 한 프로젝트 묶음: 이름 줄과 그 아래의 대화들
 function section(key, name, list, proj) {
   const running = list.filter((s) => s.state === "running").length, fresh = list.filter((s) => s.unread).length;
@@ -481,7 +522,10 @@ function render() {
     }),
     loose.length > 0 && dropZone(nav({ type: "none" }, "프로젝트 없음", loose.filter((s) => s.unread).length || loose.length, loose.some((s) => s.unread)), moveTo(null)),
     h("div", { class: "end" }, dropZone(nav({ type: "ended" }, "끝낸 대화"), (id) => patch(id, { archived: 1 })),
+      !narrow.matches && quotas(),
       h("button", { class: "nav", onclick: () => Devices.open() }, "설정")));
+
+  fill($("quota"), narrow.matches && view.type === "home" && quotas());
 
   const proj = view.type === "project" ? S.projects.find((p) => p.id === view.id) : null;
   if (view.type === "project" && !proj) return go({ type: "home" });

@@ -16,7 +16,7 @@ function world() {
     alarms: { get: async () => null, create: () => { w.alarm = true; }, onAlarm: ev("alarm") },
     permissions: { contains: async (o) => w.allowed.includes(o.origins[0]), remove: async (o) => { w.allowed = w.allowed.filter((x) => x !== o.origins[0]); }, onAdded: ev("added") },
     management: { getSelf: async () => ({ installType: w.store ? "normal" : "development" }) },
-    scripting: { getRegisteredContentScripts: async ({ ids }) => w.hooks.filter((h) => ids.includes(h.id)), unregisterContentScripts: async ({ ids }) => { w.hooks = w.hooks.filter((h) => !ids.includes(h.id)); }, registerContentScripts: async (x) => { w.hooks.push(...x); }, executeScript: async (o) => { (w.injected = w.injected || []).push(o.target.tabId); } },
+    scripting: { getRegisteredContentScripts: async ({ ids }) => w.hooks.filter((h) => ids.includes(h.id)), unregisterContentScripts: async ({ ids }) => { w.hooks = w.hooks.filter((h) => !ids.includes(h.id)); }, registerContentScripts: async (x) => { w.hooks.push(...x); }, executeScript: async (o) => { (w.injected = w.injected || []).push(o.target.tabId); (w.ran = w.ran || []).push({ id: o.target.tabId, file: o.files[0] }); } },
     tabs: {
       create: async (o) => { const t = { id: w.next++, windowId: 1, active: true, ...o }; w.tabs.set(t.id, t); return t; },
       update: async (id, o) => { if (!w.tabs.has(id)) throw 0; if (w.stuck && w.stuck--) throw new Error("Tabs cannot be edited right now"); return (() => { if (o.url) (w.loads = w.loads || []).push(o.url); return Object.assign(w.tabs.get(id), o); })(); },
@@ -32,8 +32,8 @@ function world() {
   const src = read("background.js").replace(/importScripts\((.+)\);/, (_, names) => JSON.parse("[" + names + "]").map(read).join("\n"));
   const quick = [["SETTLE_MS = 2500", "SETTLE_MS = 30"], ["YOUNG_MS = 20000", "YOUNG_MS = 90"], ["TELL_MS = 4000", "TELL_MS = 60"], ["SERIAL_MS = 45000", "SERIAL_MS = 400"], ["setTimeout(done, ms));\n\n// 목록에서", "setTimeout(done, ms / 100));\n\n// 목록에서"], ["RETRY_MS = 400", "RETRY_MS = 5"], ["s.busy, 7000)", "s.busy, 60)"], ["l.length > 2, 15000)", "l.length > 2, 60)"]]
     .reduce((t, [a, b]) => { assert.equal(t.split(a).length, 2, "시험이 코드와 어긋남: " + a); return t.replace(a, b); }, src);
-  new Function("chrome", "fetch", quick + "; Object.assign(chrome, { movedUp, keepProvider, keepWatch, recheck });")(chrome, fetch);
-  w.movedUp = chrome.movedUp; Object.assign(w, { keepProvider: chrome.keepProvider, keepWatch: chrome.keepWatch, recheck: chrome.recheck });
+  new Function("chrome", "fetch", quick + "; Object.assign(chrome, { movedUp, keepProvider, keepWatch, recheck, readUsage });")(chrome, fetch);
+  w.movedUp = chrome.movedUp; Object.assign(w, { keepProvider: chrome.keepProvider, keepWatch: chrome.keepWatch, recheck: chrome.recheck, readUsage: chrome.readUsage });
   w.tab = (id, active = true) => w.tabs.set(id, { id, windowId: 1, active });
   w.page = async (id, key, busy) => {
     const page = { type: "sd-state", provider: "claude", key, title: key, url: "https://claude.ai/chat/" + key, busy };
@@ -219,5 +219,16 @@ function world() {
   await openLocal("http://localhost:3000/c/aaaa1111"); assert(w.tabs.get(1).active && w.tabs.size === 1, "열린 탭으로");
   await openLocal("http://localhost:8080/c/aaaa1111"); assert.equal(w.tabs.size, 1, "연결하지 않은 주소는 열지 않음");
   assert.equal(await askLocal({ off: "http://localhost:3000" }), true); assert.deepEqual([w.local.locals, w.hooks.filter((h) => h.id === "local"), w.allowed.includes("http://localhost/*")], [[], [], false]);
+  // 남은 사용량: 열린 탭에서만, 정한 간격으로만 읽고 탭이나 창을 만들지 않는다
+  w = world(); w.local.rules = JSON.parse(fs.readFileSync(path.join(__dirname, "../extension/rules.json"), "utf8")); w.ran = [];
+  const tick = async () => { await w.readUsage(); await wait(5); }, used = () => w.ran.filter((r) => r.file === "usage.js").map((r) => r.id);
+  await tick(); assert.deepEqual(used(), []); assert.equal(w.tabs.size, 0, "탭이 없으면 읽지 않고, 열지도 않음");
+  const put = (id, url, o) => w.tabs.set(id, { id, windowId: 1, url, status: "complete", active: false, ...o });
+  put(1, "https://claude.ai/new", { active: true }); put(2, "https://claude.ai/chat/a"); put(3, "https://chatgpt.com/", { discarded: true }); put(4, "https://gemini.google.com/app");
+  await tick(); assert.deepEqual(used(), [2], "보고 있지 않은 탭에서. 잠든 탭과 Gemini 는 건드리지 않음");
+  await tick(); assert.deepEqual(used(), [2], "간격을 지킴");
+  w.local.usageAt = { claude: Date.now() - 31 * 60000 }; w.tabs.delete(2); await tick(); assert.deepEqual(used(), [2, 1]); assert(!w.opened() && !w.made);
+  w.on.msg({ type: "sd-state", provider: "gemini", key: "path:/usage", title: "", url: "https://gemini.google.com/usage", busy: false }, { tab: { id: 4 } }); await wait(20); assert.deepEqual(used(), [2, 1, 4], "사용량 화면을 열면 읽음");
+  w.on.msg({ type: "sd-usage", provider: "gemini", week: { left: 97, reset: 1 }, short: null }, { tab: { id: 4 } }); await wait(20); assert.deepEqual(w.posts.at(-1).week, { left: 97, reset: 1 });
   console.log("확장 시험 통과");
 })().catch((e) => { console.error(e); process.exit(1); });

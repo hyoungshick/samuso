@@ -24,6 +24,7 @@ npx wrangler dev
 | `extension/tabs.js` | 탭마다의 상태와 보고, 놓친 소식 다시 확인하기(`recheck`) |
 | `extension/open.js` | 대화를 열린 탭에서 열기 |
 | `extension/keeper.js` | 다른 기기에서 시킨 일 지켜보기 (지금은 서버에서 꺼 둠) |
+| `extension/quota.js`, `extension/usage.js` | 남은 사용량. quota 가 때를 정해 열린 탭에 usage 를 넣고, usage 가 읽는다 |
 | `extension/background.js` | 일어난 일을 받아 위의 파일에 넘기기만 합니다 |
 
 고칠 때 지키는 것:

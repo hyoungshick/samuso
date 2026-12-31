@@ -285,6 +285,17 @@ try {
     for (; made < 9; made++) { const r = await call("/api/code", { dev: newPc, body: {} }); if (r.s === 429) break; for (let i = 0; i < 8; i++) await call("/api/login", { body: { code: r.j.code === "000000" ? "111111" : "000000" } }); }
     assert.equal(made, 3);
   });
+  await check("남은 사용량", async () => {
+    const x = { token: (await P("/api/ext", {}, newPc)).token }, t = Date.now() / 1000, get = async () => (await ok("/api/state", { dev: newPc })).usage, say = (b) => call("/api/usage", { dev: x, body: b });
+    assert.deepEqual(await get(), {});
+    assert.equal((await say({ provider: "claude", week: { left: 62.6, reset: t + 86400 }, short: { left: 0, reset: t + 3600 } })).s, 200);
+    const u = (await get()).claude; assert.deepEqual([u.week.left, u.short.left, u.page], [62, 0, "https://claude.ai/settings/usage"]);
+    for (const b of [{ provider: "local", week: { left: 1, reset: null } }, { provider: "claude" }, { provider: "claude", week: { left: 120, reset: t + 9 } }, { provider: "claude", week: { left: 9, reset: t - 9 } }, { provider: "claude", week: { left: "9", reset: t + 9 } }]) assert.equal((await say(b)).s, 400);
+    assert.equal((await get()).claude.week.left, 62, "잘못된 값이 앞의 값을 지우지 않음");
+    await say({ provider: "gemini", week: { left: 5, reset: t + 1.5 }, short: null }); await new Promise((r) => setTimeout(r, 2000));
+    assert.equal((await get()).gemini.week, null, "그사이 초기화된 값은 보이지 않음");
+    assert.equal((await call("/api/usage", { dev: {}, body: { provider: "claude", week: { left: 1, reset: null } } })).s, 401);
+  });
   await check("로컬 LLM", async () => {
     const x = { token: (await P("/api/ext", {}, newPc)).token }, u = (k, h = "localhost:3000") => `http://${h}/c/${k}`, all = async (d = newPc) => (await ok("/api/state", { dev: d }));
     assert(!("local" in (await all()).labels), "쓰지 않는 사람에게는 보이지 않음");
