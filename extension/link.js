@@ -8,7 +8,7 @@
     const a = e.target.closest && e.target.closest("a[data-samuso-conv]");
     if (!a) return;
     try {
-      chrome.runtime.sendMessage({ type: "sd-open", url: a.href }).catch(() => window.open(a.href, "_blank", "noopener")); // 확장이 받지 못하면 평소처럼 새 탭으로
+      chrome.runtime.sendMessage({ type: "sd-open", url: a.href, fresh: a.dataset.samusoConv === "new" }).catch(() => window.open(a.href, "_blank", "noopener")); // 확장이 받지 못하면 평소처럼 새 탭으로
       e.preventDefault();
     } catch (err) {
       document.removeEventListener("click", onClick, true);

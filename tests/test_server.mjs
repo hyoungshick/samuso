@@ -285,6 +285,12 @@ try {
     for (; made < 9; made++) { const r = await call("/api/code", { dev: newPc, body: {} }); if (r.s === 429) break; for (let i = 0; i < 8; i++) await call("/api/login", { body: { code: r.j.code === "000000" ? "111111" : "000000" } }); }
     assert.equal(made, 3);
   });
+  await check("주소 뒤에 붙은 지시를 적지 않음", async () => {
+    const x = { token: (await P("/api/ext", {}, newPc)).token };
+    await call("/api/events", { dev: x, body: { provider: "claude", key: "path:/new", title: "", url: "https://claude.ai/new?q=%EB%B9%84%EB%B0%80#x", state: "running" } });
+    const s = (await ok("/api/state", { dev: newPc })).sessions.find((s) => s.key.startsWith("path:/new")); assert.equal(s.url, "https://claude.ai/new");
+    await call("/api/events", { dev: x, body: { provider: "claude", key: "path:/new", title: "", url: "https://claude.ai/new", state: "closed" } });
+  });
   await check("남은 사용량", async () => {
     const x = { token: (await P("/api/ext", {}, newPc)).token }, t = Date.now() / 1000, get = async () => (await ok("/api/state", { dev: newPc })).usage, say = (b) => call("/api/usage", { dev: x, body: b });
     assert.deepEqual(await get(), {});

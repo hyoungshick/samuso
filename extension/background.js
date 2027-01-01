@@ -43,7 +43,7 @@ const NEWS = {
     await onList(tab.id, msg);
   },
   "sd-open": async (msg, tab, sender) => {
-    if (await isHub(sender.url) && inSites(msg.url, await sites())) await openConv(msg.url, 0, tab.windowId);
+    if (await isHub(sender.url) && inSites(msg.url, await sites())) await openConv(msg.url, 0, tab.windowId, !!msg.fresh);
   },
   "sd-usage": async ({ provider, week, short }) => { await send({ provider, week, short }, "/api/usage"); }, // 놓쳐도 다음 차례에 다시 읽으므로 post 로 간직하지 않는다
   "sd-deleted": async (msg) => { for (const key of msg.keys) await post({ provider: msg.provider, key, state: "deleted" }); },

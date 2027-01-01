@@ -219,6 +219,11 @@ function world() {
   await openLocal("http://localhost:3000/c/aaaa1111"); assert(w.tabs.get(1).active && w.tabs.size === 1, "열린 탭으로");
   await openLocal("http://localhost:8080/c/aaaa1111"); assert.equal(w.tabs.size, 1, "연결하지 않은 주소는 열지 않음");
   assert.equal(await askLocal({ off: "http://localhost:3000" }), true); assert.deepEqual([w.local.locals, w.hooks.filter((h) => h.id === "local"), w.allowed.includes("http://localhost/*")], [[], [], false]);
+  // 새 작업: 대화를 열어 본 탭에서 열고, 첫 화면만 열린 탭(로그인 전일 수 있다)이나 일하는 탭은 쓰지 않는다
+  w = world(); const run = async () => { w.on.msg({ type: "sd-open", url: "https://claude.ai/new?q=%EC%9D%BC", fresh: true }, { tab: { id: 9, windowId: 1 }, url: "https://x.workers.dev/" }); await wait(20); };
+  w.tab(1); w.tab(2); w.tab(3); await w.page(1, "path:/new", false); w.tabs.get(1).url = "https://claude.ai/new"; await w.page(2, "B", false); await w.page(3, "C", true); for (const i of [1, 2]) w.tabs.get(i).free = true; w.tabs.get(3).free = false; w.tabs.get(1).lastAccessed = 9;
+  await run(); assert(!w.opened(), "새 탭을 열지 않음"); assert(w.tabs.get(2).url.endsWith("?q=%EC%9D%BC") && w.tabs.get(2).active); assert.equal(w.tabs.get(1).url, "https://claude.ai/new");
+  w.tabs.get(1).free = w.tabs.get(2).free = false; await run(); assert(w.opened().url.endsWith("?q=%EC%9D%BC"), "쓸 탭이 없으면 새 탭");
   // 남은 사용량: 열린 탭에서만, 정한 간격으로만 읽고 탭이나 창을 만들지 않는다
   w = world(); w.local.rules = JSON.parse(fs.readFileSync(path.join(__dirname, "../extension/rules.json"), "utf8")); w.ran = [];
   const tick = async () => { await w.readUsage(); await wait(5); }, used = () => w.ran.filter((r) => r.file === "usage.js").map((r) => r.id);
