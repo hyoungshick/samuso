@@ -90,7 +90,7 @@ async function onState(tabId, s) {
     Object.assign(rec, { busy: true, reported: true });
     // 새로 연 탭은 진행 표시가 늦게 나타날 수 있으므로 한동안 기다려 본다
     const wait = s.young ? YOUNG_MS : SETTLE_MS;
-    if (!settleTimers.has(tabId)) settleTimers.set(tabId, setTimeout(() => serial(() => settle(tabId)), wait));
+    if (!settleTimers.has(tabId)) scheduleSettle(tabId, wait);
   } else {
     rec.reported = !!(prev && prev.reported);
     // 대화를 열었거나 이름이 바뀌었으면 이름을 맞춘다. 관리하지 않는 대화면 AI 사무소가 무시한다.
@@ -100,7 +100,7 @@ async function onState(tabId, s) {
       if (r && r.running && (r.yours || s.young)) {
         Object.assign(rec, { busy: true, reported: true });
         cancelSettle(tabId);
-        settleTimers.set(tabId, setTimeout(() => serial(() => settle(tabId)), YOUNG_MS));
+        scheduleSettle(tabId, YOUNG_MS);
       }
     }
   }
@@ -108,8 +108,18 @@ async function onState(tabId, s) {
   await setTabs(tabs);
 }
 
+// 타이머가 울린 뒤에도 serial 대기열에 남아 있을 수 있다. 지금 예약한 확인만 실행한다.
+function scheduleSettle(tabId, wait) {
+  const check = {};
+  check.timer = setTimeout(() => serial(() => {
+    if (settleTimers.get(tabId) !== check) return;
+    return settle(tabId);
+  }), wait);
+  settleTimers.set(tabId, check);
+}
+
 function cancelSettle(tabId) {
-  clearTimeout(settleTimers.get(tabId));
+  clearTimeout(settleTimers.get(tabId)?.timer);
   settleTimers.delete(tabId);
 }
 
@@ -118,7 +128,13 @@ async function settle(tabId) {
   const tabs = await getTabs();
   const rec = tabs[tabId];
   if (!rec || !rec.busy) return;
-  const now = await tell(tabId, { type: "sd-probe" }); // 답하지 않으면 마지막 상태로 판단한다
+  const now = await tell(tabId, { type: "sd-probe" });
+  if (!now) {
+    // 멈춘 탭은 같은 화면임을 확인할 수 있을 때만 마지막 보고를 믿는다.
+    const tab = await chrome.tabs.get(tabId).catch(() => null);
+    const url = tab?.pendingUrl || tab?.url;
+    if (!url || tab.discarded || !rec.url || url.split(/[?#]/, 1)[0] !== rec.url.split(/[?#]/, 1)[0]) return;
+  }
   // 기다리는 사이 다른 대화로 옮겼으면 새 화면으로 이전 대화의 끝을 판단하지 않는다.
   if (now && !sameChat(rec, now)) return onState(tabId, now);
   if (now && now.busy) return; // 아직 진행 중

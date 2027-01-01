@@ -32,8 +32,8 @@ function world() {
   const src = read("background.js").replace(/importScripts\((.+)\);/, (_, names) => JSON.parse("[" + names + "]").map(read).join("\n"));
   const quick = [["SETTLE_MS = 2500", "SETTLE_MS = 30"], ["YOUNG_MS = 20000", "YOUNG_MS = 90"], ["TELL_MS = 4000", "TELL_MS = 60"], ["SERIAL_MS = 45000", "SERIAL_MS = 400"], ["setTimeout(done, ms));\n\n// 목록에서", "setTimeout(done, ms / 100));\n\n// 목록에서"], ["RETRY_MS = 400", "RETRY_MS = 5"], ["s.busy, 7000)", "s.busy, 60)"], ["l.length > 2, 15000)", "l.length > 2, 60)"]]
     .reduce((t, [a, b]) => { assert.equal(t.split(a).length, 2, "시험이 코드와 어긋남: " + a); return t.replace(a, b); }, src);
-  new Function("chrome", "fetch", quick + "; Object.assign(chrome, { movedUp, keepProvider, keepWatch, recheck, readUsage });")(chrome, fetch);
-  w.movedUp = chrome.movedUp; Object.assign(w, { keepProvider: chrome.keepProvider, keepWatch: chrome.keepWatch, recheck: chrome.recheck, readUsage: chrome.readUsage });
+  new Function("chrome", "fetch", quick + "; Object.assign(chrome, { serial, movedUp, keepProvider, keepWatch, recheck, readUsage });")(chrome, fetch);
+  w.serial = chrome.serial; w.movedUp = chrome.movedUp; Object.assign(w, { keepProvider: chrome.keepProvider, keepWatch: chrome.keepWatch, recheck: chrome.recheck, readUsage: chrome.readUsage });
   w.tab = (id, active = true) => w.tabs.set(id, { id, windowId: 1, active });
   w.page = async (id, key, busy) => {
     const page = { type: "sd-state", provider: "claude", key, title: key, url: "https://claude.ai/chat/" + key, busy };
@@ -195,7 +195,33 @@ function world() {
 
   // ---- 한 곳이 멈추거나 실패해도 나머지는 이어진다
   const state = (key, busy, more = {}) => ({ type: "sd-state", provider: "claude", key, title: key, url: "https://claude.ai/chat/" + key, busy, ...more });
+  // 타이머가 이미 실행 대기열에 들어간 뒤 탭이 바뀌거나 같은 대화에서 새 일을 시작한다.
+  const premature = [];
+  for (const key of ["A", "B"]) {
+    w = world(); w.tab(1); await w.page(1, "A", true); await w.page(1, "A", false);
+    let release;
+    const blocked = new Promise((done) => { release = done; });
+    w.serial(() => blocked);
+    w.on.msg(state(key, true), { tab: { id: 1 } });
+    w.tabs.get(1).page = state(key, false, { young: true });
+    w.on.msg(w.tabs.get(1).page, { tab: { id: 1 } });
+    await wait(50); release(); await w.serial(() => {});
+    if (w.states(key).includes("done")) premature.push(key);
+    await wait(120);
+    assert.equal(w.states(key).filter((s) => s === "done").length, 1, "새 확인은 한 번만 실행");
+  }
+  // 탭이 이동 중이라 응답이 없을 때 이전 화면의 완료 추측을 보내지 않는다.
+  w = world(); w.tab(1); await w.page(1, "A", true); await w.page(1, "A", false);
+  Object.assign(w.tabs.get(1), { page: undefined, pendingUrl: "https://claude.ai/chat/B" });
+  await wait(60);
+  assert.deepStrictEqual({ premature, moved: w.states("A") }, { premature: [], moved: ["running"] });
+  Object.assign(w.tabs.get(1), { page: state("B", true), url: state("B", true).url, pendingUrl: undefined });
+  await w.recheck();
+  assert.deepStrictEqual([w.states("A"), w.states("B")], [["running"], ["running"]], "응답이 돌아오면 새 대화만 보고");
+
+
   w = world(); w.tab(1); w.tab(2); await w.page(1, "A", true);  // 답하지 않는 탭이 있어도 다른 탭의 보고와 그 탭의 끝남이 전해짐
+  w.tabs.get(1).url += "?artifact=1"; // 같은 대화의 결과물 보기
   Object.defineProperty(w.tabs.get(1), "page", { get: () => new Promise(() => {}), configurable: true });
   w.on.msg(state("A", false), { tab: { id: 1 } }); await wait(50); w.on.msg(state("B", true), { tab: { id: 2 } }); await wait(150);
   assert.equal(w.states("A").at(-1), "done"); assert.deepEqual(w.states("B"), ["running"], "멈춘 탭이 다른 보고를 막지 않음");
