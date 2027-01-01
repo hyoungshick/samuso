@@ -293,7 +293,10 @@ try {
     const u = (await get()).claude; assert.deepEqual([u.week.left, u.short.left, u.page], [62, 0, "https://claude.ai/settings/usage"]);
     for (const b of [{ provider: "local", week: { left: 1, reset: null } }, { provider: "claude" }, { provider: "claude", week: { left: 120, reset: t + 9 } }, { provider: "claude", week: { left: 9, reset: t - 9 } }, { provider: "claude", week: { left: "9", reset: t + 9 } }]) assert.equal((await say(b)).s, 400);
     assert.equal((await get()).claude.week.left, 62, "잘못된 값이 앞의 값을 지우지 않음");
-    await say({ provider: "gemini", week: { left: 5, reset: t + 1.5 }, short: null }); await new Promise((r) => setTimeout(r, 2000));
+    // 앞선 요청을 기다리는 동안 만료되지 않도록 전송 직전에 기준 시각을 잡는다.
+    const reset = Date.now() / 1000 + 3;
+    assert.equal((await say({ provider: "gemini", week: { left: 5, reset }, short: null })).s, 200);
+    await sleep(3500);
     assert.equal((await get()).gemini.week, null, "그사이 초기화된 값은 보이지 않음");
     assert.equal((await call("/api/usage", { dev: {}, body: { provider: "claude", week: { left: 1, reset: null } } })).s, 401);
   });
