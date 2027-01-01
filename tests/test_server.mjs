@@ -99,6 +99,8 @@ try {
   const got = await open(keys, auth, pushes.at(-1).body);
   assert.deepEqual([got.title, got.body, got.url], ["Claude 완료", "[논문 작업] 실험 표 정리", "https://claude.ai/chat/A"]);
   assert.equal((await sess("A")).unread, 1);
+  // 다른 PC의 늦은 보고는 완료 후 20초 동안만 무시한다. 다른 시험의 실행 시간에 기대지 않는다.
+  await ev(home, "A", "running"); assert.equal((await sess("A")).state, "done");
 
   // 5-0. Claude 와 Gemini 는 저절로, 자동 추가를 끈 서비스는 직접 넣은 대화만. 전부터 있던 대화나 다른 기기의 대화를 새 작업으로 오해하지 않는다
   const put = (key, title = "", project = "", provider = "claude") => ok("/api/import", { dev: pc, body: { items: [{ provider, key, title, url: "https://claude.ai/chat/" + key }], project } });
@@ -150,8 +152,7 @@ try {
   await ev(lab2, "Q1", "closed"); assert.equal((await sess("Q1")).state, "closed"); lab.token = lab2.token;
   for (const k of ["Q0", "Q1"]) if (await sess(k)) await ok("/api/sessions/" + (await sess(k)).id, { dev: pc, m: "DELETE" });
 
-  // 6. 두 PC가 같은 대화를 볼 때: 늦은 PC가 되살리거나, 창을 닫아 멈춘 것으로 만들지 못한다
-  await ev(home, "A", "running"); assert.equal((await sess("A")).state, "done");
+  // 6. 두 PC가 같은 대화를 볼 때: 다른 PC가 창을 닫아도 멈춘 것으로 만들지 못한다
   await ev(lab, "A", "running"); await ev(home, "A", "closed"); assert.equal((await sess("A")).state, "running");
   const keeper = (seen) => ev(lab, "A", "running", { icon: undefined, seen }); await ev(lab, "A", "done"); // 지켜보기: 목록만 본 것으로는 끝난 대화를 되살리지 못하고, 들어가서 봤으면 되살린다
   await keeper(); assert.equal((await sess("A")).state, "done"); await keeper(true); assert.equal((await sess("A")).state, "running");
