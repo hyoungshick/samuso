@@ -51,6 +51,24 @@ function world() {
   await w.page(1, "path:/new", true); await w.page(1, "A", true); await w.page(1, "A", false); await wait(60);
   assert.equal(w.posts.find((p) => p.key === "A").prev_key, "path:/new"); assert.equal(w.states("A").at(-1), "done"); assert(!w.opened());
 
+  // 같은 탭을 다른 서비스가 이어 써도 이전 서비스의 작업을 넘기거나 끝내지 않는다.
+  const gpt = (key, busy) => ({ type: "sd-state", provider: "chatgpt", key, title: key, url: "https://chatgpt.com/c/" + key, busy });
+  const switchTo = async (page) => {
+    Object.assign(w.tabs.get(1), { page, url: page.url });
+    w.on.msg(page, { tab: { id: 1 } }); await wait(10);
+  };
+  w = world(); w.tab(1); await w.page(1, "path:/new", true); await switchTo(gpt("B", false));
+  const moved = w.posts.map(({ provider, state, prev_key }) => [provider, state, prev_key]);
+  w = world(); w.tab(1); await w.page(1, "A", true); await switchTo(gpt("A", true));
+  const sameKey = w.posts.map(({ provider, state }) => [provider, state]);
+  w = world(); w.tab(1); await w.page(1, "A", true); await w.page(1, "A", false);
+  w.tabs.get(1).page = gpt("B", false); // 이동 소식보다 완료 확인이 먼저 도착
+  await wait(60);
+  assert.deepStrictEqual({ moved, sameKey, old: w.states("A") }, {
+    moved: [["claude", "running", undefined], ["claude", "closed", undefined], ["chatgpt", "title", undefined]],
+    sameKey: [["claude", "running"], ["chatgpt", "running"]], old: ["running"],
+  });
+
   w = world(); w.tab(1); w.tab(2);                             // 일하는 중인 대화를 떠나거나 닫아도 탭을 새로 열지 않는다. 끝은 다른 탭의 목록이나 지켜보기 창이 알아챈다
   await w.page(1, "A", true); await w.page(1, "B", false); await w.page(2, "C", true); w.tabs.delete(2); w.on.removed(2, {}); await wait(40);
   assert(!w.opened(), "탭을 새로 열지 않음"); assert.deepEqual([w.states("A"), w.states("C")], [["running"], ["running"]], "닫혔다거나 끝났다고 하지 않음");

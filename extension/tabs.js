@@ -56,14 +56,16 @@ async function leave(rec) {
   if (rec.mine !== false && rec.key.startsWith("path:")) await post({ ...base(rec), state: "closed" });
 }
 
+const sameChat = (a, b) => a.provider === b.provider && a.key === b.key;
+
 async function onState(tabId, s) {
   const tabs = await getTabs();
   let prev = tabs[tabId];
-  const same = prev && prev.key === s.key;
+  const same = prev && sameChat(prev, s);
   const rec = { provider: s.provider, key: s.key, title: s.title || (same ? prev.title : ""), url: s.url, icon: s.icon || (same ? prev.icon : ""), busy: false, reported: false, sure: !!s.sure };
 
-  if (prev && prev.key !== s.key) {
-    const fresh = prev.key.startsWith("path:") && !s.key.startsWith("path:");
+  if (prev && !same) {
+    const fresh = prev.provider === s.provider && prev.key.startsWith("path:") && !s.key.startsWith("path:");
     if (prev.busy && fresh) {
       // 새 대화의 주소가 확정된 경우: 같은 대화로 잇는다
       const r = await post({ ...base(rec), state: "running", prev_key: prev.key });
@@ -117,8 +119,10 @@ async function settle(tabId) {
   const rec = tabs[tabId];
   if (!rec || !rec.busy) return;
   const now = await tell(tabId, { type: "sd-probe" }); // 답하지 않으면 마지막 상태로 판단한다
+  // 기다리는 사이 다른 대화로 옮겼으면 새 화면으로 이전 대화의 끝을 판단하지 않는다.
+  if (now && !sameChat(rec, now)) return onState(tabId, now);
   if (now && now.busy) return; // 아직 진행 중
-  if (now && now.key === rec.key && now.title) rec.title = now.title;
+  if (now && now.title) rec.title = now.title;
   const watching = await isWatching(tabId);
   const res = await post({ ...base(rec), state: "done", watching });
   rec.busy = !res; // 전하지 못했으면 끝난 것을 다시 전할 때까지 남겨 둔다
@@ -153,7 +157,7 @@ async function recheck() {
     if (!tab || tab.discarded || !inSites(tab.pendingUrl || tab.url, all)) { await onGone(tabId); continue; }
     if (!rec.busy || settleTimers.has(tabId)) continue;
     const now = await tell(tabId, { type: "sd-probe" });
-    if (now) await onState(tabId, { ...now, icon: rec.icon });
+    if (now) await onState(tabId, now);
     else { // 답이 없는 탭의 옛 기록은 증거로 치지 않는다
       const tabs = await getTabs();
       if (tabs[id]) { tabs[id].sure = false; await setTabs(tabs); }
