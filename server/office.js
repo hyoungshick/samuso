@@ -286,10 +286,12 @@ export class Office extends DurableObject {
   }
   // 오래되었거나 그사이 초기화된 값은 틀린 숫자이므로 빼고, 다시 확인할 주소만 준다
   usages() {
-    const t = now(), out = {};
+    const t = now(), out = {}, had = Object.keys(USAGE_PAGES).map((p) => this.kv("usage:" + p));
+    if (!had.some(Boolean)) return out;
     for (const [p, page] of Object.entries(USAGE_PAGES)) {
       const u = this.kv("usage:" + p);
-      if (!u) continue;
+      // 쓰는 서비스인데 아직 읽지 못했으면(Gemini 는 사용량 화면을 열어야 읽는다) 말없이 빼지 않고 확인하라고 보인다
+      if (!u) { if (this.row("SELECT 1 FROM sessions WHERE provider=? AND archived=0", p)) out[p] = { page, at: 0, week: null, short: null }; continue; }
       const live = (l) => (l && (l.reset === null || l.reset > t) ? l : null), fresh = t - u.at < USAGE_LIFE;
       out[p] = { page, at: u.at, week: fresh ? live(u.week) : null, short: fresh ? live(u.short) : null };
     }

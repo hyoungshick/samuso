@@ -290,6 +290,8 @@ try {
     assert.deepEqual(await get(), {});
     assert.equal((await say({ provider: "claude", week: { left: 62.6, reset: t + 86400 }, short: { left: 0, reset: t + 3600 } })).s, 200);
     const u = (await get()).claude; assert.deepEqual([u.week.left, u.short.left, u.page], [62, 0, "https://claude.ai/settings/usage"]);
+    await ok("/api/import", { dev: newPc, body: { project: "", items: [{ provider: "gemini", key: "usagegem1", title: "사용량 시험", url: "https://gemini.google.com/app/usagegem1" }] } });
+    const g = await get(); assert.deepEqual([g.gemini.at, g.gemini.week, g.gemini.page], [0, null, "https://gemini.google.com/usage"], "쓰는 서비스인데 읽지 못했으면 알림"); assert(!g.chatgpt || g.chatgpt.week === null);
     for (const b of [{ provider: "local", week: { left: 1, reset: null } }, { provider: "claude" }, { provider: "claude", week: { left: 120, reset: t + 9 } }, { provider: "claude", week: { left: 9, reset: t - 9 } }, { provider: "claude", week: { left: "9", reset: t + 9 } }]) assert.equal((await say(b)).s, 400);
     assert.equal((await get()).claude.week.left, 62, "잘못된 값이 앞의 값을 지우지 않음");
     await say({ provider: "gemini", week: { left: 5, reset: t + 1.5 }, short: null }); await new Promise((r) => setTimeout(r, 2000));
