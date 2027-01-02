@@ -38,7 +38,8 @@ async function removeLocal(origin) {
   return true;
 }
 // 권한 창이 뜨면 확장 창이 닫힐 수 있으므로, 고른 주소(want)를 적어 두고 여기서 마무리한다.
-async function setOffice() {
+function setOffice() { return reportSerial(changeOffice); }
+async function changeOffice() {
   const { want } = await chrome.storage.local.get("want");
   if (!want || !(await chrome.permissions.contains({ origins: [pattern(want)] }))) return false;
   const old = await getHome();
@@ -52,7 +53,18 @@ async function setOffice() {
 const getToken = async () => (await chrome.storage.local.get("token")).token || "";
 
 // 보고한다. 전하지 못했으면(연결 전, 인터넷 끊김) 표시해 두었다가 연결되면 resync 로 지금 상태를 다시 모은다.
-async function post(ev, path = "/api/events") {
+// 일반 탭과 지켜보기는 서로 다른 실행 흐름이다. 보고와 미전송 기록 변경은
+// 한 대기열에서 끝까지 처리해 같은 저장본을 읽고 서로 덮어쓰지 않게 한다.
+let reportChain = Promise.resolve();
+function reportSerial(work) {
+  const run = reportChain.then(work);
+  reportChain = run.catch(() => {});
+  return run;
+}
+function post(ev, path = "/api/events") {
+  return reportSerial(() => report(ev, path));
+}
+async function report(ev, path) {
   if (!(await getHome())) return null;
   const { res, status } = await send(ev, path);
   if (again(status)) {
@@ -86,12 +98,25 @@ async function settled(ev) { // 더 새로운 소식을 전했으면 밀린 것�
   for (const id of ids) delete owed[id];
   await chrome.storage.local.set({ owed });
 }
-async function payOwed() { // 오래된 것부터. 다시 끊기면 남은 것은 그대로 둔다
-  for (const [id, { path, provider, i, at }] of Object.entries(await getOwed())) {
-    const it = { ...i, late: Math.max(0, (Date.now() - at) / 1000) };
-    if (again((await send(path === "/api/titles" ? { provider, items: [it] } : it, path)).status)) return later();
-    const owed = await getOwed();
-    if (owed[id] && owed[id].at === at) { delete owed[id]; await chrome.storage.local.set({ owed }); }
+async function payOwed() { // 오래된 것부터. 각 보고 사이에 새 보고도 받을 수 있게 한다
+  const home = await getHome(), start = Date.now();
+  for (const id of Object.keys(await getOwed())) {
+    const next = await reportSerial(async () => {
+      if (home !== await getHome()) return false; // 다른 사무소로 연결했다
+      const owed = await getOwed(), item = owed[id];
+      if (!item) return true; // 그동안 더 새로운 소식을 전했다
+      const { path, provider, i, at } = item;
+      const it = { ...i, late: Math.max(0, (Date.now() - at) / 1000) };
+      if (again((await send(path === "/api/titles" ? { provider, items: [it] } : it, path)).status)) {
+        await later();
+        return false;
+      }
+      delete owed[id];
+      await chrome.storage.local.set({ owed });
+      return true;
+    });
+    if (!next) return;
+    if (Date.now() - start >= 20000) { await later(); return; } // 오래 밀린 보고 때문에 다른 탭 확인이 밀리지 않게 한다
   }
 }
 async function send(ev, path) {
