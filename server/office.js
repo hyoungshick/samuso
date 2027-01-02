@@ -439,6 +439,7 @@ export class Office extends DurableObject {
 
   // ---- 확장이 알려 준 상태 -----------------------------------------------
   // 누가 무엇을 알려 상태가 어떻게 됐는지 최근 것만 적어 둔다. 끝남이 늦거나 틀렸을 때 까닭을 찾는 데 쓴다. 이름과 내용은 적지 않는다.
+  // 주소 뒤의 물음표 아래는 받지 않는다. 새 작업의 지시(?q=)가 들어 있을 수 있다
   ingest(ev, me, via) {
     const provider = one(ev.provider, 40), key = this.keyOf(ev.key, me), was = (this.find(provider, key) || (ev.prev_key && this.find(provider, this.keyOf(ev.prev_key, me))) || {}).state || null;
     const { why, ...res } = this.whole(() => this.take(ev, me, via, provider, key));
@@ -455,7 +456,7 @@ export class Office extends DurableObject {
   take(ev, me, via, provider, key) {
     const state = ev.state, t = now();
     if (!provider || !key || !STATES.includes(state)) throw new ApiError("provider, key, state 가 필요합니다");
-    const title = one(ev.title, 200), url = safeUrl(ev.url), icon = String(ev.icon || "");
+    const title = one(ev.title, 200), url = safeUrl(ev.url).replace(/[?#].*$/, ""), icon = String(ev.icon || "");
     if (provider !== "local" && /^https:\/\/[^\s"'<>\\]{1,500}$/.test(icon) && this.row("SELECT url FROM icons WHERE provider=?", provider)?.url !== icon)
       this.sql.exec("INSERT INTO icons VALUES(?,?) ON CONFLICT(provider) DO UPDATE SET url=excluded.url", provider, icon);
     let s = this.find(provider, key), created = false;

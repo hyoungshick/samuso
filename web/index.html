@@ -737,8 +737,8 @@ function openRun(projectId) {
 }
 function syncRun() {
   $("runErr").textContent = "";
-  $("runHint").textContent = web()[$("runProvider").value].q ? "새 탭이 열리고 지시가 입력됩니다. 비어 있으면 붙여 넣으세요 (복사돼 있습니다)."
-    : "새 탭이 열립니다. 지시는 복사되어 있으니 붙여 넣으세요.";
+  $("runHint").textContent = web()[$("runProvider").value].q ? "새 대화가 열리고 지시가 입력됩니다. 비어 있으면 붙여 넣으세요 (복사돼 있습니다)."
+    : "새 대화가 열립니다. 지시는 복사되어 있으니 붙여 넣으세요.";
 }
 $("runProvider").onchange = syncRun;
 $("runCancel").onclick = () => $("runDlg").close();
@@ -751,8 +751,10 @@ $("runForm").onsubmit = async (e) => {
   const w = web()[v], q = encodeURIComponent(text);
   navigator.clipboard.writeText(text).catch(() => { $("runErr").textContent = "복사하지 못했습니다. 지시를 직접 복사해 주세요."; });
   api("/api/launch", "POST", { provider: v, project_id }).catch(say);
-  window.open(w.url + (w.q && q.length < 6000 ? "?q=" + q : ""), "_blank", "noopener"); // 긴 지시는 주소에 담기지 않아 붙여 넣는다
+  // 대화를 열 때와 같은 길로 보낸다. 확장이 쓰고 있던 그 서비스의 탭에서 열고, 마땅한 탭이나 확장이 없으면 새 탭이 열린다
+  const a = h("a", { href: w.url + (w.q && q.length < 6000 ? "?q=" + q : ""), target: "_blank", rel: "noopener", "data-samuso-conv": "new", hidden: true }); // 긴 지시는 주소에 담기지 않아 붙여 넣는다
   $("runPrompt").value = ""; $("runDlg").close();
+  document.body.append(a); a.click(); a.remove();
 };
 
 // 기존 대화 가져오기: 확장이 서비스의 대화 목록에서 본 것 가운데 골라 넣는다

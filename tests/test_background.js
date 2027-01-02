@@ -26,14 +26,14 @@ function world() {
       sendMessage: async (id, m) => { if (m.type === "sd-free") { const f = await w.tabs.get(id).free; return !!f; } if (m.type === "sd-go") return false; if (m.type === "sd-again") { if (w.deaf) throw 0; (w.again = w.again || []).push(id); return true; } if (m.type === "sd-list") return w.tabs.get(id).list; return w.tabs.get(id).page; }, onRemoved: ev("removed"),
     },
   };
-  const fetch = async (u, o) => { if (u.endsWith("/api/hello")) return { json: async () => (u.includes("workers.dev") ? { claimed: true } : {}) }; if (w.cut) return { ok: false, status: 401 }; if (w.offline || !w.token) return { ok: false }; if (!o.body) return { ok: true }; const b = JSON.parse(o.body); w.posts.push(b); if (u.endsWith("/api/keep")) return { ok: true, json: async () => ({ keep: !w.off, ask: ["chatgpt"], sessions: w.managed || [] }) }; return { ok: true, json: async () => ({ ...(w.office || {})[b.key], session_id: (w.family || []).includes(b.key) ? null : 1, notices: (b.items || []).filter((i) => i.running === false && !i.watching).map((i) => ({ title: "완료", message: i.title, url: i.url })), notify: b.state === "done" && !b.watching, title: "완료", message: b.title }) }; };
+  const fetch = async (u, o) => { if (w.beforeFetch) await w.beforeFetch(u, o); if (u.endsWith("/api/hello")) return { json: async () => (u.includes("workers.dev") ? { claimed: true } : {}) }; if (w.cut) return { ok: false, status: 401 }; if (w.offline || !w.token) return { ok: false }; if (!o.body) return { ok: true }; const b = JSON.parse(o.body); w.posts.push(b); if (u.endsWith("/api/keep")) return { ok: true, json: async () => ({ keep: !w.off, ask: ["chatgpt"], sessions: w.managed || [] }) }; return { ok: true, json: async () => ({ ...(w.office || {})[b.key], session_id: (w.family || []).includes(b.key) ? null : 1, notices: (b.items || []).filter((i) => i.running === false && !i.watching).map((i) => ({ title: "완료", message: i.title, url: i.url })), notify: b.state === "done" && !b.watching, title: "완료", message: b.title }) }; };
   const read = (name) => fs.readFileSync(path.join(__dirname, "../extension", name), "utf8");
   // 실제와 같은 차례로 이어 붙이고, 기다리는 시간만 줄인다
   const src = read("background.js").replace(/importScripts\((.+)\);/, (_, names) => JSON.parse("[" + names + "]").map(read).join("\n"));
   const quick = [["SETTLE_MS = 2500", "SETTLE_MS = 30"], ["YOUNG_MS = 20000", "YOUNG_MS = 90"], ["TELL_MS = 4000", "TELL_MS = 60"], ["SERIAL_MS = 45000", "SERIAL_MS = 400"], ["setTimeout(done, ms));\n\n// 목록에서", "setTimeout(done, ms / 100));\n\n// 목록에서"], ["RETRY_MS = 400", "RETRY_MS = 5"], ["s.busy, 7000)", "s.busy, 60)"], ["l.length > 2, 15000)", "l.length > 2, 60)"]]
     .reduce((t, [a, b]) => { assert.equal(t.split(a).length, 2, "시험이 코드와 어긋남: " + a); return t.replace(a, b); }, src);
-  new Function("chrome", "fetch", quick + "; Object.assign(chrome, { serial, movedUp, keepProvider, keepWatch, recheck, readUsage });")(chrome, fetch);
-  w.serial = chrome.serial; w.movedUp = chrome.movedUp; Object.assign(w, { keepProvider: chrome.keepProvider, keepWatch: chrome.keepWatch, recheck: chrome.recheck, readUsage: chrome.readUsage });
+  new Function("chrome", "fetch", quick + "; Object.assign(chrome, { post, payOwed, setOffice, serial, movedUp, keepProvider, keepWatch, recheck, readUsage });")(chrome, fetch);
+  Object.assign(w, { post: chrome.post, payOwed: chrome.payOwed, setOffice: chrome.setOffice }); w.serial = chrome.serial; w.movedUp = chrome.movedUp; Object.assign(w, { keepProvider: chrome.keepProvider, keepWatch: chrome.keepWatch, recheck: chrome.recheck, readUsage: chrome.readUsage });
   w.tab = (id, active = true) => w.tabs.set(id, { id, windowId: 1, active });
   w.page = async (id, key, busy) => {
     const page = { type: "sd-state", provider: "claude", key, title: key, url: "https://claude.ai/chat/" + key, busy };
@@ -187,6 +187,32 @@ function world() {
   assert.equal(w.states("A").at(-1), "running", "그사이 다시 시킨 일을 끝내지 않음");
   w = world(); w.tab(1); w.offline = true; await w.list(1, "L", false); w.on.msg({ type: "sd-deleted", provider: "claude", keys: ["D"] }, { tab: { id: 1 } }); await wait(20); w.mem = {}; w.offline = false; await w.on.alarm({ name: "keep" }); await wait(30);
   assert(w.posts.some((p) => p.items && p.items[0].key === "L" && p.items[0].running === false), "목록에서 본 끝남"); assert.deepEqual(w.states("D"), ["deleted"], "삭제");
+  // 지켜보기와 일반 탭이 동시에 실패해도 양쪽의 미전송 보고를 보존한다.
+  const report = (key, state) => ({ provider: "claude", key, state });
+  w = world(); w.offline = true;
+  await Promise.all([w.post(report("A", "done")), w.post(report("B", "deleted"))]);
+  const pending = Object.keys(w.local.owed).sort();
+  // 복구 중 앞선 보고가 지연되고 그사이 뒤쪽 대화에 새 일을 시킨다.
+  w = world(); w.offline = true;
+  await w.post(report("A", "done")); await w.post(report("B", "done"));
+  let unblock, entered;
+  const blocked = new Promise((done) => { unblock = done; }), started = new Promise((done) => { entered = done; });
+  w.offline = false;
+  w.beforeFetch = async (u, o) => { if (o.body && JSON.parse(o.body).key === "A") { entered(); await blocked; } };
+  const replay = w.payOwed(); await started;
+  const restart = w.post(report("B", "running")); await wait(10); unblock(); await Promise.all([replay, restart]);
+  assert.deepStrictEqual({ pending, newer: w.states("B") }, { pending: ["claude|A", "claude|B"], newer: ["running"] });
+  // 연결 주소 변경 뒤에는 이전 사무소의 밀린 소식을 보내지 않는다.
+  w = world(); w.offline = true;
+  await w.post(report("A", "done")); await w.post(report("B", "deleted"));
+  const hold = new Promise((done) => { unblock = done; }), enteredAgain = new Promise((done) => { entered = done; });
+  w.offline = false; w.beforeFetch = async (u, o) => { if (o.body && JSON.parse(o.body).key === "A") { entered(); await hold; } };
+  const old = w.payOwed(); await enteredAgain;
+  w.local.want = "https://y.workers.dev"; w.allowed.push("https://y.workers.dev/*");
+  const switched = w.setOffice(); await wait(10); unblock(); await Promise.all([old, switched]);
+  assert.equal(w.local.home, "https://y.workers.dev");
+  assert.deepStrictEqual([w.states("B"), w.local.owed], [[], {}], "다른 사무소로 이전 보고를 보내지 않음");
+
   // 끝날 때 화면이 빈 제목(예: 아티팩트 보기)을 돌려줘도 기존 제목을 지우지 않음
   w = world(); w.tab(1); await w.page(1, "A", true);
   w.tabs.get(1).page = { type: "sd-state", provider: "claude", key: "A", title: "", url: "https://claude.ai/chat/A?artifact=1", busy: false };
@@ -263,6 +289,11 @@ function world() {
   await openLocal("http://localhost:3000/c/aaaa1111"); assert(w.tabs.get(1).active && w.tabs.size === 1, "열린 탭으로");
   await openLocal("http://localhost:8080/c/aaaa1111"); assert.equal(w.tabs.size, 1, "연결하지 않은 주소는 열지 않음");
   assert.equal(await askLocal({ off: "http://localhost:3000" }), true); assert.deepEqual([w.local.locals, w.hooks.filter((h) => h.id === "local"), w.allowed.includes("http://localhost/*")], [[], [], false]);
+  // 새 작업: 대화를 열어 본 탭에서 열고, 첫 화면만 열린 탭(로그인 전일 수 있다)이나 일하는 탭은 쓰지 않는다
+  w = world(); const run = async () => { w.on.msg({ type: "sd-open", url: "https://claude.ai/new?q=%EC%9D%BC", fresh: true }, { tab: { id: 9, windowId: 1 }, url: "https://x.workers.dev/" }); await wait(20); };
+  w.tab(1); w.tab(2); w.tab(3); await w.page(1, "path:/new", false); w.tabs.get(1).url = "https://claude.ai/new"; await w.page(2, "B", false); await w.page(3, "C", true); for (const i of [1, 2]) w.tabs.get(i).free = true; w.tabs.get(3).free = false; w.tabs.get(1).lastAccessed = 9;
+  await run(); assert(!w.opened(), "새 탭을 열지 않음"); assert(w.tabs.get(2).url.endsWith("?q=%EC%9D%BC") && w.tabs.get(2).active); assert.equal(w.tabs.get(1).url, "https://claude.ai/new");
+  w.tabs.get(1).free = w.tabs.get(2).free = false; await run(); assert(w.opened().url.endsWith("?q=%EC%9D%BC"), "쓸 탭이 없으면 새 탭");
   // 남은 사용량: 열린 탭에서만, 정한 간격으로만 읽고 탭이나 창을 만들지 않는다
   w = world(); w.local.rules = JSON.parse(fs.readFileSync(path.join(__dirname, "../extension/rules.json"), "utf8")); w.ran = [];
   const tick = async () => { await w.readUsage(); await wait(5); }, used = () => w.ran.filter((r) => r.file === "usage.js").map((r) => r.id);

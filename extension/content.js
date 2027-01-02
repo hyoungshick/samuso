@@ -48,7 +48,7 @@
       key: m ? m[1] : "path:" + location.pathname,
       title: (m && names.get(m[1])) || (own ? (document.title || "").replace(rule.strip, "").trim() : ""),
       own,
-      url: m ? location.origin + location.pathname : location.href, // 결과물을 보던 주소(?artifact=)로 대화를 열지 않게
+      url: location.origin + location.pathname, // 주소 뒤에는 시킨 일의 글(?q=)이나 결과물(?artifact=)이 붙는다. 보내지 않는다
       busy: isBusy() || !!(m && listed.get(m[1])),
       sure: isBusy(), // 목록의 표시가 아니라 답을 만드는 것을 이 화면에서 보고 있다
       young: isYoung(),
